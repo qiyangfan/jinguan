@@ -14,7 +14,7 @@
 |---|---|---|---|---|---|
 | 1 | 价目下发 | `GET /control/v1/pricing` | 锦官 → muniu | 锦官 `openapi.json` `PricingView`/`PricingEnvelope`(springdoc 导出 + CI 漂移门禁) | ✅ 已实现,双端联调 |
 | 2 | key 吊销快照 | `GET /control/v1/key-revocations` | 锦官 → muniu | 锦官 `openapi.json`(匿名端点,响应内联构造) | ✅ 已实现,吊销 502→401 联调实证 |
-| 3 | 用量上报 | `POST /ingest/usage` | muniu → 锦官 | **muniu** `UsageRow` JSON 序列化(产生方为准,Go 无 tag = PascalCase) | ✅ 已实现,契约测试钉死 |
+| 3 | 用量上报 | `POST /ingest/usage` | muniu → 锦官 | **muniu** `UsageRow` JSON 序列化(产生方为准,Go 无 tag = PascalCase);信封与认证由锦官契约钉死 | ✅ 已实现,服务身份,契约测试钉死 |
 | 4 | 拓扑下发 | `GET /control/v1/topology` | 锦官 → muniu | 锦官 `openapi.json` `TopologyPayload`/`ProviderDef`/`RouteCandidate`/`CapabilityDef`/`KeyRef` | ✅ 已实现(publish-topology,ETag 304 + 联调实录) |
 
 ## 管子 1:价目下发
@@ -34,11 +34,12 @@
 
 ## 管子 3:用量上报(ingest 行形态 = 显式契约)
 
-- 请求形态:`{"rows":[IngestUsageRow...]}`,Bearer `ingest_token`(恒时比较);行字段 **PascalCase**(muniu Go 结构体无 json tag 的默认序列化),与 muniu `internal/store/store.go` `UsageRow` 逐字段对齐(20):
-  `ID, RequestID, TenantID, APIKeyID, Provider, ModelAlias, UpstreamModel, Stream, Status, ErrorClass, PromptTokens, CompletionTokens, ReasoningTokens, CachedTokens, Estimated, CostCredits, Currency, LatencyFirstTokenMs, LatencyTotalMs, CreatedAt`
+- 请求形态:`{"source":"muniu","schema_version":1,"rows":[IngestUsageRow...]}`,muniu 服务身份 Bearer(Keycloak `control:usage`;local pre-shared 仅回环),`source` 必须为 muniu;行字段 **PascalCase**(muniu Go 结构体无 json tag 的默认序列化),与 muniu `internal/store/store.go` `UsageRow` 逐字段对齐(21):
+  `ID, RequestID, TenantID, APIKeyID, Provider, ModelAlias, UpstreamModel, Stream, Status, ErrorClass, PromptTokens, CompletionTokens, ReasoningTokens, CachedTokens, VisionTokens, Estimated, CostCredits, Currency, LatencyFirstTokenMs, LatencyTotalMs, CreatedAt`
 - 语义锚点:`CostCredits` 整数 credit;`CreatedAt` UTC RFC3339;`Status ∈ {ok, error, client_cancel}`;行幂等键 `usage:{ID}`;断网整批落 muniu `metering_buffer` 按序续传。
+- **明细投影**:`usage_records` 持久化 prompt/completion/reasoning/cached/vision 五个 token 维度及 CostCredits 等不可变计费事实,`/wallet/usage` 返回该投影供争议对账;Provider/RequestID/Stream/Estimated/latency 等非计费字段不持久化。`vision_tokens` 为 prompt 输入中的图像/视频子集,历史行与非视觉请求默认 0。
 - **接收与结算责任分离(recover-pending-usage-settlement,2026-10-02)**:2xx = 该批需要处理的用量已可靠落库(结算可以暂缓),不表示全部已扣款;存储失败或同 ID 不同不可变计费事实 → 非 2xx(muniu 续传重试)。欠费行留存为待结算事实(`skipped_insufficient`/`pending` 投影),充值后由锦官侧 `UsageSettlementScheduler`(单实例周期恢复,默认 30s)补扣——**不依赖 muniu 重投业务欠费行**;`IngestResult` 六计数形态不变,后台恢复不计接收指标。
-- 双端锚点:muniu `internal/metering/sink.go` `IngestSink`(产生方,2xx 即结束运输重试);锦官 `IngestUsageRow.java`(逐字段镜像)/`IngestController.java`(Bearer 恒时比较)/`IngestService.java`(逐行先可靠预留再进唯一资金通道,refId 幂等)/`UsageSettlementScheduler.java`(待结算恢复)。
+- 双端锚点:muniu `internal/control/usage.go` `UsageSink`(产生方,2xx 即结束运输重试;服务身份与 `X-Service-Id` 由控制面客户端统一注入);锦官 `IngestUsageRow.java`(逐字段镜像)/`IngestController.java`(服务身份 + source 校验 + 严格字段白名单)/`IngestService.java`(逐行先可靠预留再进唯一资金通道,refId 幂等)/`UsageSettlementScheduler.java`(待结算恢复)。
 - **新增计量字段流程**:muniu UsageRow 加列 → 本表先行更新(双方 change)→ 锦官 record 同步 → 脚本双绿 → 归档。
 
 ## 管子 4:拓扑下发
@@ -74,6 +75,15 @@
 | S-4 | 服务注册/心跳 | `service-registration.schema.json`、`service-heartbeat.schema.json` | 服务 → `POST /control/v1/registry/register`、`POST /control/v1/registry/heartbeat` | kongming/muniu |
 | S-5 | 服务只读投影 | `service-read-projection.schema.json` | 服务提供 `GET {base}/service/v1/read-projection` → 锦官消费 | kongming/muniu |
 
+**S-3 用量口径**:每个 LLM 调用只有一个生产方;事件 lane 不写 `usage_records`、
+不扣钱包、不生成账单;控制台总量必须按 `source` 标签分开展示,禁止无标签合并。
+
+| 用量类别 | 生产方 | 通道 | 计费 |
+|---|---|---|---|
+| LLM 计费行 | muniu | `POST /ingest/usage` | 是(扣钱包) |
+| 直连 LLM 用量事件 | 调用方 | `POST /ingest/events`(`kind=LLM`,可选 `model`) | 否 |
+| 产品事件 | kongming | `POST /ingest/events`(`kind=PRODUCT`) | 否 |
+
 **S-1 外壳**：`{"version","observed_at","service_id","etag","security_sections","sections"}`；
 `X-Jinguan-Signature` 为响应体 RSA-SHA256 PKCS#1 v1.5 裸签名，`X-Jinguan-Key-Id` 为签名 kid；
 消费者 MUST 按 kid 从 `GET /.well-known/jwks.json` 取公钥并缓存，未知 kid 强制刷新；
@@ -101,8 +111,9 @@ ack 只接受 `{"status":"SUCCEEDED"|"FAILED","result"?:{}, "error"?:""}`；服�
 - **认证**:新控制端点全部要求服务身份(managed=Keycloak client credentials,JWKS 验签,
   `aud` 必须含 `jinguan`; local pre-shared 仅 loopback)；managed 出站 client 必须请求对应 scope：
   `control:register`/`control:snapshot`/`control:command`/`control:usage`，锦官按端点强制校验；
-  读者面用 `service:read`。历史匿名管子(价目/吊销/拓扑,`/ingest/usage` 静态 token)
-  仍按已登记契约执行,收口需双方 change 同步,禁止单边改 wire。
+  读者面用 `service:read`。`/ingest/usage` 已由静态 token 切到服务身份(`control:usage`),
+  与注册/快照/命令/健康同一套认证;历史匿名管子(价目/吊销/拓扑)仍按已登记契约执行,
+  收口需双方 change 同步,禁止单边改 wire。
 - **禁止字段**:契约 schema/示例不得含凭据、连接串、服务域配置;注册与用量不接受 endpoint/凭据
   字段(严格字段白名单,未知字段 400)。
 - **action 版本**:`reindex`/`cache_purge`/`task_cancel` 与 saga 用

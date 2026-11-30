@@ -171,9 +171,19 @@ class ControlPlaneFlowIntegrationTest extends ControlTestSupport {
     String muniu =
         """
         {"serviceId":"muniu","instanceId":"muniu-0","environment":"local","version":"1.0.0",
-         "capabilities":["model.chat"],"adminCapabilities":["provider_read"]}
+         "capabilities":["llm.chat","llm.responses","llm.messages","llm.gemini","llm.images",
+                         "llm.embeddings","llm.multimodal_embeddings","cache.semantic",
+                         "usage.llm","health"],
+         "adminCapabilities":["api_keys","providers","plugins","oauth_accounts","balance",
+                              "semantic_cache","usage","audit","runtime_commands"]}
         """;
     expectStatus(200, servicePost("muniu", "/control/v1/registry/register", muniu));
+    expectStatus(
+        200,
+        servicePost(
+            "muniu",
+            "/control/v1/registry/heartbeat",
+            "{\"serviceId\":\"muniu\",\"instanceId\":\"muniu-0\"}"));
 
     MvcResult heartbeat =
         servicePost(
@@ -198,6 +208,8 @@ class ControlPlaneFlowIntegrationTest extends ControlTestSupport {
     MvcResult services = adminGet(adminToken, "/admin/services");
     expectStatus(200, services);
     expectTextContains(services, "bot.store");
+    expectTextContains(services, "llm.chat");
+    expectTextContains(services, "muniu");
     expectNotContains(services, "token");
   }
 

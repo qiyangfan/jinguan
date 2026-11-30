@@ -39,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
       "spring.datasource.password=",
       "spring.jpa.hibernate.ddl-auto=validate",
       "jinguan.security.jwt-secret=test-secret-0123456789abcdef-0123456789abcdef",
+      "jinguan.service-auth.local-token=test-service-token",
       "jinguan.payment.order-ttl-minutes=60",
     })
 class OpsMetricsIntegrationTest extends OpsMetricsTestSupport {
@@ -489,16 +490,11 @@ class OpsMetricsIntegrationTest extends OpsMetricsTestSupport {
     final double acceptedBefore =
         counter(MetricNames.INGEST_ROWS, MetricNames.TAG_OUTCOME, MetricNames.OUTCOME_ACCEPTED);
 
-    mvc.perform(
-            post("/ingest/usage")
-                .header(AUTHORIZATION, BEARER + DEV_INGEST_TOKEN)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    "{\"rows\":["
-                        + usageRow("ops-pin-9", KEY_OPS, 100_000_000L, "ok")
-                        + ","
-                        + usageRow("ops-1", KEY_OPS, 400_000_000L, "ok")
-                        + "]}"))
+    IngestTestSupport.usage(
+            mvc,
+            usageRow("ops-pin-9", KEY_OPS, 100_000_000L, "ok")
+                + ","
+                + usageRow("ops-1", KEY_OPS, 400_000_000L, "ok"))
         .andExpect(status().isConflict());
 
     Assertions.assertEquals(

@@ -58,7 +58,8 @@ class ManagedServiceAuthenticator {
     boolean present =
         java.util.Arrays.stream(granted.split("\\s+")).anyMatch(scope -> scope.equals(mapped));
     if (!present) {
-      throw rejector.reject(clientId, requiredScope, request, "服务 token 缺 scope: " + mapped, true);
+      // token 有效但不含端点 scope:身份已认证、权限不足,按 403 语义拒绝。
+      throw rejector.reject(clientId, requiredScope, request, "服务 token 缺 scope: " + mapped, false);
     }
   }
 

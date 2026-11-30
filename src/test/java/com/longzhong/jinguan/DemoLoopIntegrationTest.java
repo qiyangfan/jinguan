@@ -32,6 +32,7 @@ import org.springframework.test.web.servlet.MvcResult;
       "spring.datasource.password=",
       "spring.jpa.hibernate.ddl-auto=validate",
       "jinguan.security.jwt-secret=test-secret-0123456789abcdef-0123456789abcdef",
+      "jinguan.service-auth.local-token=test-service-token",
     })
 class DemoLoopIntegrationTest extends RefreshTestSupport {
 
@@ -126,31 +127,24 @@ class DemoLoopIntegrationTest extends RefreshTestSupport {
                     """
                     {"keyId":"mk-test-1","subject":"sub-solvela"}"""))
         .andExpect(status().isCreated());
-    // muniu UsageRow 使用 PascalCase 字段名。
-    String payload =
+    // muniu UsageRow 使用 PascalCase 字段名；信封带 source/schema_version。
+    String row =
         """
-            {"rows":[{"ID":"u-1","RequestID":"r-1","TenantID":"t1","APIKeyID":"mk-test-1",
-              "Provider":"deepseek","ModelAlias":"deepseek-chat","UpstreamModel":"deepseek-chat",
-              "Stream":true,"Status":"ok","ErrorClass":"","PromptTokens":100,
-              "CompletionTokens":50,"ReasoningTokens":0,"CachedTokens":0,"Estimated":false,
-              "CostCredits":300000000,"Currency":"CNY","LatencyFirstTokenMs":120,
-              "LatencyTotalMs":900,"CreatedAt":"2026-09-12T00:00:00Z"}]}""";
-    mvc.perform(
-            post("/ingest/usage")
-                .header(AUTHORIZATION, BEARER + "dev-ingest-token")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(payload))
+            {"ID":"u-1","RequestID":"r-1","TenantID":"t1","APIKeyID":"mk-test-1",
+             "Provider":"deepseek","ModelAlias":"deepseek-chat","UpstreamModel":"deepseek-chat",
+             "Stream":true,"Status":"ok","ErrorClass":"","PromptTokens":100,
+             "CompletionTokens":50,"ReasoningTokens":0,"CachedTokens":0,
+             "VisionTokens":0,"Estimated":false,
+             "CostCredits":300000000,"Currency":"CNY","LatencyFirstTokenMs":120,
+             "LatencyTotalMs":900,"CreatedAt":"2026-09-12T00:00:00Z"}""";
+    IngestTestSupport.usage(mvc, row)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.accepted").value(1));
     mvc.perform(get("/wallet/balance").header(AUTHORIZATION, BEARER + adminToken))
         .andExpect(jsonPath(BALANCE_PATH).value("11700000000")); // 12_000_000_000 - 300_000_000
     // 同 ID 重投不重复扣款。
     MvcResult replay =
-        mvc.perform(
-                post("/ingest/usage")
-                    .header(AUTHORIZATION, BEARER + "dev-ingest-token")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(payload))
+        IngestTestSupport.usage(mvc, row)
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.replayed").value(1))
             .andReturn();

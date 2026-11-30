@@ -10,8 +10,8 @@ public interface UsageDailyAggregateRepository
     extends JpaRepository<UsageDailyAggregateEntity, String> {
 
   @SuppressWarnings("PMD.UseObjectForClearerAPI") // Spring Data 派生查询按字段命名,拆对象会破坏派生规则
-  Optional<UsageDailyAggregateEntity> findBySourceAndTenantKeyAndSubjectAndMetricAndDay(
-      String source, String tenantKey, String subject, String metric, LocalDate day);
+  Optional<UsageDailyAggregateEntity> findBySourceAndTenantKeyAndSubjectAndModelAndMetricAndDay(
+      String source, String tenantKey, String subject, String model, String metric, LocalDate day);
 
   List<UsageDailyAggregateEntity> findByDayBetweenOrderByDayAscSourceAsc(
       LocalDate from, LocalDate to);

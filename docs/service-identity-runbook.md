@@ -33,10 +33,12 @@
    **不得进入仓库、命令行参数、日志或审计**。
 3. 锦官侧只在身份目录登记 client_id → service_id/scope；不持有服务 secret。
 4. 冒烟：fujie `scripts/service-token-smoke.sh`（该仓实现）→ 服务注册 200、快照 200、
-   匿名 401、缺 scope 403。
+   用量 ingest 200、匿名 401、缺 scope 403。计量 ingest 与注册/快照/命令/健康共用
+   `muniu-control` 的 `control:usage`，且只接受 muniu 身份与 `source=muniu`；
+   静态 ingest token 已退役。
 
-> 当前批次阻塞：fujie 尚未创建上述 client（跨仓依赖），锦官侧以 local 模式 + 目录/校验/
-> 审计/runbook 就绪；client 创建后切 managed 并跑冒烟。
+> 2026-11-29 状态：fujie realm 已创建上述机器 client；managed 冒烟通过（计费行 200、
+> 身份/source 403、缺 scope 403、匿名 401）。目标环境 secret store 注入与生产 TLS/DNS 仍待部署。
 
 ## 4. 轮换
 
@@ -55,7 +57,7 @@
    已有 token 至多存活一个 TTL（建议 ≤5 分钟）。
 2. 锦官侧同步把目录项标记 `disabled: true`（配置变更走代码评审）→ 立即 403，
    不等 token 过期。
-3. 吊销后预期：注册/心跳/快照/claim/ack/用量均 401/403；审计
+3. 吊销后预期：注册/心跳/快照/claim/ack/用量（`/ingest/usage`、`/ingest/events`、`/ingest/health`）均 401/403；审计
    `SERVICE_AUTH_REJECT`，告警 `AUTH_FAILURE`（dedup 15 分钟窗口）。
 4. 服务身份缺失时：服务可用 last-known 快照运行，但不得注册/上报/claim；
    锦官共享控制台与 break-glass 不受影响。

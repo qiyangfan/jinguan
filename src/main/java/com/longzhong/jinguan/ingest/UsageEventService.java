@@ -14,7 +14,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 多来源用量接收与聚合:幂等 (source,eventId,metric),LLM 口径只认 muniu。 */
+/** 多来源用量接收与聚合:幂等 (source,eventId,metric);LLM 计费行走 ingest,事件仅观测。 */
 @Service
 public class UsageEventService {
 
@@ -40,6 +40,7 @@ public class UsageEventService {
       String tenantKey,
       String subject,
       String entitlementKey,
+      String model,
       String metric,
       long quantity,
       String unit,
@@ -54,21 +55,10 @@ public class UsageEventService {
       String source,
       String tenantKey,
       String subject,
+      String model,
       String metric,
       LocalDate day,
       long quantity) {}
-
-  /** 校验后的事件字段;tenant/subject/entitlement 可为 null。 */
-  record Normalized(
-      String eventId,
-      String tenantKey,
-      String subject,
-      String entitlementKey,
-      String metric,
-      long quantity,
-      String unit,
-      String kind,
-      Instant occurredAt) {}
 
   @Transactional
   public BatchResult accept(String source, List<EventInput> inputs) {
@@ -77,25 +67,13 @@ public class UsageEventService {
     int replayed = 0;
     for (EventInput input : inputs) {
       received++;
-      Normalized normalized = validation.normalize(source, input);
-      UsageEventValidation.rejectKongmingLlmMetric(source, normalized.metric());
+      UsageEventDraft normalized = validation.normalize(input);
       if (events.existsBySourceAndEventIdAndMetric(
           source, normalized.eventId(), normalized.metric())) {
         replayed++;
         continue;
       }
-      events.save(
-          UsageEventEntity.of(
-              source,
-              normalized.eventId(),
-              normalized.tenantKey(),
-              normalized.subject(),
-              normalized.entitlementKey(),
-              normalized.metric(),
-              normalized.quantity(),
-              normalized.unit(),
-              normalized.kind(),
-              normalized.occurredAt()));
+      events.save(UsageEventEntity.of(source, normalized));
       accepted++;
     }
     recorder.record(
@@ -119,17 +97,17 @@ public class UsageEventService {
     if (pending.isEmpty()) {
       return 0;
     }
-    Map<String, Group> groups = new LinkedHashMap<>();
+    Map<GroupKey, Group> groups = new LinkedHashMap<>();
     for (UsageEventEntity event : pending) {
       LocalDate day = event.getOccurredAt().atZone(ZoneOffset.UTC).toLocalDate();
-      String key =
-          String.join(
-              "|",
+      GroupKey key =
+          new GroupKey(
               event.getSource(),
               nullToEmpty(event.getTenantKey()),
               nullToEmpty(event.getSubject()),
+              nullToEmpty(event.getModel()),
               event.getMetric(),
-              day.toString());
+              day);
       Group group = groups.get(key);
       if (group == null) {
         group = new Group(event, day);
@@ -157,10 +135,11 @@ public class UsageEventService {
   private void persistGroup(Group group) {
     UsageEventEntity sample = group.sample;
     var existing =
-        dailyAggregates.findBySourceAndTenantKeyAndSubjectAndMetricAndDay(
+        dailyAggregates.findBySourceAndTenantKeyAndSubjectAndModelAndMetricAndDay(
             sample.getSource(),
             nullToEmpty(sample.getTenantKey()),
             nullToEmpty(sample.getSubject()),
+            nullToEmpty(sample.getModel()),
             sample.getMetric(),
             group.day);
     if (existing.isPresent()) {
@@ -172,6 +151,7 @@ public class UsageEventService {
               sample.getSource(),
               nullToEmpty(sample.getTenantKey()),
               nullToEmpty(sample.getSubject()),
+              nullToEmpty(sample.getModel()),
               sample.getMetric(),
               group.day,
               group.quantity));
@@ -199,18 +179,35 @@ public class UsageEventService {
   }
 
   @Transactional(readOnly = true)
-  public List<AggregateView> queryAggregates(
-      LocalDate from, LocalDate to, String source, String tenantKey, String subject) {
-    return dailyAggregates.findByDayBetweenOrderByDayAscSourceAsc(from, to).stream()
-        .filter(a -> source == null || source.isBlank() || source.equals(a.getSource()))
-        .filter(a -> tenantKey == null || tenantKey.isBlank() || tenantKey.equals(a.getTenantKey()))
-        .filter(a -> subject == null || subject.isBlank() || subject.equals(a.getSubject()))
+  public List<AggregateView> queryAggregates(UsageAggregateQuery query) {
+    return dailyAggregates.findByDayBetweenOrderByDayAscSourceAsc(query.from(), query.to()).stream()
+        .filter(
+            a ->
+                query.source() == null
+                    || query.source().isBlank()
+                    || query.source().equals(a.getSource()))
+        .filter(
+            a ->
+                query.tenant() == null
+                    || query.tenant().isBlank()
+                    || query.tenant().equals(a.getTenantKey()))
+        .filter(
+            a ->
+                query.subject() == null
+                    || query.subject().isBlank()
+                    || query.subject().equals(a.getSubject()))
+        .filter(
+            a ->
+                query.model() == null
+                    || query.model().isBlank()
+                    || query.model().equals(a.getModel()))
         .map(
             a ->
                 new AggregateView(
                     a.getSource(),
                     a.getTenantKey(),
                     a.getSubject(),
+                    a.getModel(),
                     a.getMetric(),
                     a.getDay(),
                     a.getQuantity()))
@@ -227,6 +224,15 @@ public class UsageEventService {
   private static String nullToEmpty(String value) {
     return value == null ? "" : value;
   }
+
+  /** 聚合键用结构化记录,避免维度值含分隔符时串键;tenant/subject/model 已归一为空串。 */
+  private record GroupKey(
+      String source,
+      String tenantKey,
+      String subject,
+      String model,
+      String metric,
+      LocalDate day) {}
 
   private static final class Group {
     private final UsageEventEntity sample;

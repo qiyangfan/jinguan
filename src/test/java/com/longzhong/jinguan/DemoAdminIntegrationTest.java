@@ -33,6 +33,7 @@ import org.springframework.test.web.servlet.MvcResult;
       "spring.datasource.password=",
       "spring.jpa.hibernate.ddl-auto=validate",
       "jinguan.security.jwt-secret=test-secret-0123456789abcdef-0123456789abcdef",
+      "jinguan.service-auth.local-token=test-service-token",
     })
 class DemoAdminIntegrationTest extends RefreshTestSupport {
 
@@ -96,20 +97,17 @@ class DemoAdminIntegrationTest extends RefreshTestSupport {
                     """
                     {"keyId":"mk-test-1","subject":"sub-solvela"}"""))
         .andExpect(status().isCreated());
-    mvc.perform(
-            post("/ingest/usage")
-                .header(AUTHORIZATION, BEARER + "dev-ingest-token")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    """
-                    {"rows":[{"ID":"u-1","RequestID":"r-1","TenantID":"t1","APIKeyID":"mk-test-1",
-                      "Provider":"deepseek","ModelAlias":"deepseek-chat",
-                      "UpstreamModel":"deepseek-chat","Stream":true,"Status":"ok","ErrorClass":"",
-                      "PromptTokens":100,"CompletionTokens":50,"ReasoningTokens":0,
-                      "CachedTokens":0,"Estimated":false,"CostCredits":300000000,"Currency":"CNY",
-                      "LatencyFirstTokenMs":120,"LatencyTotalMs":900,
-                      "CreatedAt":"2026-09-12T00:00:00Z"}]}"""))
-        .andExpect(status().isOk());
+    String row =
+        """
+            {"ID":"u-1","RequestID":"r-1","TenantID":"t1","APIKeyID":"mk-test-1",
+             "Provider":"deepseek","ModelAlias":"deepseek-chat",
+             "UpstreamModel":"deepseek-chat","Stream":true,"Status":"ok","ErrorClass":"",
+             "PromptTokens":100,"CompletionTokens":50,"ReasoningTokens":0,
+             "CachedTokens":0,"VisionTokens":0,"Estimated":false,
+             "CostCredits":300000000,"Currency":"CNY",
+             "LatencyFirstTokenMs":120,"LatencyTotalMs":900,
+             "CreatedAt":"2026-09-12T00:00:00Z"}""";
+    IngestTestSupport.usage(mvc, row).andExpect(status().isOk());
   }
 
   @Test
@@ -211,14 +209,10 @@ class DemoAdminIntegrationTest extends RefreshTestSupport {
   @Order(3)
   void ingestWrongTokenRejected() throws Exception {
     MvcResult rejected =
-        mvc.perform(
-                post("/ingest/usage")
-                    .header(AUTHORIZATION, BEARER + "wrong-token")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"rows\":[]}"))
+        IngestTestSupport.usageWithToken(mvc, "wrong-token", "")
             .andExpect(status().isUnauthorized())
             .andReturn();
-    Assertions.assertEquals(401, rejected.getResponse().getStatus(), "错误 ingest token 必须 401");
+    Assertions.assertEquals(401, rejected.getResponse().getStatus(), "错误服务身份必须 401");
   }
 
   @Test

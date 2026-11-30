@@ -184,6 +184,7 @@ class WalletConcurrencyTest {
         5,
         0,
         0,
+        0,
         false,
         cost,
         CURRENCY,

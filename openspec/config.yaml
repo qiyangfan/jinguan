@@ -21,7 +21,8 @@ context: |
   - 吊销拉取:muniu internal/auth/auth.go revocationLoop——GET 返回 {"version":int64,"revoked":["key_id",..]},
     全量快照替换语义,version >= 单调防回退,默认 60s 周期,失败保持上次快照,拉取不带认证头。
   - 价目下发:GET /control/v1/pricing → {"pricing":[PricingView]},snake_case,μ 去尾零字符串。
-  - 计量 ingest:POST /ingest/usage {"rows":[UsageRow]},Go 无 json tag 故 PascalCase,Bearer 静态 token。
+  - 计量 ingest:POST /ingest/usage {"source":"muniu","schema_version":1,"rows":[UsageRow]},Go 无 json tag 故 PascalCase;
+    服务身份 control:usage,source 必须等于服务身份,静态 ingest token 已退役。
 
 rules:
   proposal:

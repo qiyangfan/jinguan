@@ -17,6 +17,7 @@ import SagasPage from "@/pages/SagasPage";
 import ServicesPage from "@/pages/ServicesPage";
 import TenantsPage from "@/pages/TenantsPage";
 import TopologyPage from "@/pages/TopologyPage";
+import UsagePage from "@/pages/UsagePage";
 import WalletPage from "@/pages/WalletPage";
 
 /** 将非管理员重定向到钱包页。 */
@@ -51,6 +52,14 @@ export default function App() {
           element={
             <RequireAdmin>
               <ControlHomePage />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/usage"
+          element={
+            <RequireAdmin>
+              <UsagePage />
             </RequireAdmin>
           }
         />

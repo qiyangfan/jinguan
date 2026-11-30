@@ -1,6 +1,7 @@
 /* 应用外壳：桌面侧栏；移动端顶栏、底部导航和账户弹层。 */
 
 import {
+  Activity,
   FileSearch,
   KeyRound,
   Layers,
@@ -32,6 +33,7 @@ const NAV_ITEMS = [
   { to: "/wallet", label: "钱包", icon: Wallet, admin: false, mobile: true },
   { to: "/payments", label: "支付", icon: MessageSquareText, admin: false, mobile: true },
   { to: "/control", label: "控制台", icon: LayoutDashboard, admin: true, mobile: true },
+  { to: "/usage", label: "用量观测", icon: Activity, admin: true, mobile: false },
   { to: "/tenants", label: "租户", icon: Users, admin: true, mobile: false },
   { to: "/plans", label: "套餐权益", icon: Layers, admin: true, mobile: false },
   { to: "/policies", label: "策略包", icon: ShieldCheck, admin: true, mobile: false },

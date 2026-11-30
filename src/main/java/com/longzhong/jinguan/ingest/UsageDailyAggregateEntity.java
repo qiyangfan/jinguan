@@ -26,6 +26,9 @@ public class UsageDailyAggregateEntity {
   @Column(nullable = false, length = 64)
   private String subject;
 
+  @Column(nullable = false, length = 128)
+  private String model;
+
   @Column(nullable = false, length = 64)
   private String metric;
 
@@ -45,6 +48,7 @@ public class UsageDailyAggregateEntity {
       String source,
       String tenantKey,
       String subject,
+      String model,
       String metric,
       LocalDate day,
       long quantity) {
@@ -53,6 +57,7 @@ public class UsageDailyAggregateEntity {
     entity.source = source;
     entity.tenantKey = tenantKey;
     entity.subject = subject;
+    entity.model = model;
     entity.metric = metric;
     entity.day = day;
     entity.quantity = quantity;
@@ -75,6 +80,10 @@ public class UsageDailyAggregateEntity {
 
   public String getSubject() {
     return subject;
+  }
+
+  public String getModel() {
+    return model;
   }
 
   public String getMetric() {

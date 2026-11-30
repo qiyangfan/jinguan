@@ -52,6 +52,9 @@ public class UsageRecordEntity {
   @Column(name = "cached_tokens", nullable = false)
   private long cachedTokens;
 
+  @Column(name = "vision_tokens", nullable = false)
+  private long visionTokens;
+
   @Column(name = "cost_credits", nullable = false)
   private long costCredits;
 
@@ -90,6 +93,7 @@ public class UsageRecordEntity {
     this.completionTokens = row.CompletionTokens();
     this.reasoningTokens = row.ReasoningTokens();
     this.cachedTokens = row.CachedTokens();
+    this.visionTokens = row.VisionTokens();
     this.costCredits = row.CostCredits();
     this.currency = row.Currency();
     this.sourceCreatedAt = row.CreatedAt();
@@ -113,6 +117,7 @@ public class UsageRecordEntity {
         && completionTokens == row.CompletionTokens()
         && reasoningTokens == row.ReasoningTokens()
         && cachedTokens == row.CachedTokens()
+        && visionTokens == row.VisionTokens()
         && costCredits == row.CostCredits()
         && java.util.Objects.equals(currency, row.Currency())
         && java.util.Objects.equals(sourceCreatedAt, row.CreatedAt());
@@ -165,6 +170,10 @@ public class UsageRecordEntity {
 
   public long getCachedTokens() {
     return cachedTokens;
+  }
+
+  public long getVisionTokens() {
+    return visionTokens;
   }
 
   @JsonSerialize(using = ToStringSerializer.class)

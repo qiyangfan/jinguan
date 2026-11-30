@@ -6,18 +6,14 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
-/** 多来源用量事件校验:来源口径(LLM 只认 muniu)、维度长度、时间不超前。 */
+/** 多来源用量事件校验:维度长度、模型可选、时间不超前;LLM 事件仅作非计费观测。 */
 @Component
 class UsageEventValidation {
 
   static final Pattern METRIC = Pattern.compile("[a-z][a-z0-9_.-]{1,63}");
-  static final String SOURCE_MUNIU = "muniu";
-  static final String SOURCE_KONGMING = "kongming";
   private static final Set<String> KINDS = Set.of("PRODUCT", "LLM");
-  private static final String KIND_LLM = "LLM";
-  private static final String LLM_PREFIX = "llm.";
 
-  UsageEventService.Normalized normalize(String source, UsageEventService.EventInput input) {
+  UsageEventDraft normalize(UsageEventService.EventInput input) {
     if (input == null) {
       throw new IllegalArgumentException("事件不能为空");
     }
@@ -27,16 +23,17 @@ class UsageEventValidation {
       throw new IllegalArgumentException("metric 需匹配 [a-z][a-z0-9_.-]{1,63}");
     }
     String unit = requireText(input.unit(), "unit", 32);
-    String kind = normalizeKind(source, input.kind());
+    String kind = normalizeKind(input.kind());
     if (input.quantity() < 0) {
       throw new IllegalArgumentException("quantity 必须非负");
     }
     requireOccurredAt(input.occurredAt());
-    return new UsageEventService.Normalized(
+    return new UsageEventDraft(
         eventId,
         optionalText(input.tenantKey(), 64, "tenantKey"),
         optionalText(input.subject(), 64, "subject"),
         optionalText(input.entitlementKey(), 128, "entitlementKey"),
+        optionalText(input.model(), 128, "model"),
         metric,
         input.quantity(),
         unit,
@@ -44,22 +41,13 @@ class UsageEventValidation {
         input.occurredAt());
   }
 
-  private static String normalizeKind(String source, String kind) {
+  private static String normalizeKind(String kind) {
     String normalized =
         kind == null || kind.isBlank() ? "PRODUCT" : kind.trim().toUpperCase(Locale.ROOT);
     if (!KINDS.contains(normalized)) {
       throw new IllegalArgumentException("kind 只能是 PRODUCT/LLM");
     }
-    if (KIND_LLM.equals(normalized) && !SOURCE_MUNIU.equals(source)) {
-      throw new IllegalArgumentException("LLM token/费用只允许 muniu 上报");
-    }
     return normalized;
-  }
-
-  static void rejectKongmingLlmMetric(String source, String metric) {
-    if (SOURCE_KONGMING.equals(source) && metric.startsWith(LLM_PREFIX)) {
-      throw new IllegalArgumentException("kongming 不得上报 LLM 指标,避免与 muniu 双计");
-    }
   }
 
   private static void requireOccurredAt(Instant occurredAt) {

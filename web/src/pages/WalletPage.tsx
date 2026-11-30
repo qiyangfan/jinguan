@@ -339,6 +339,11 @@ export default function WalletPage() {
                         valueClassName: "tabular-nums",
                       },
                       {
+                        label: "视觉 Tokens",
+                        value: formatNumber(u.visionTokens),
+                        valueClassName: "tabular-nums",
+                      },
+                      {
                         label: "结果",
                         value: <StatusBadge meta={OUTCOME_META} value={u.finalOutcome} />,
                       },
@@ -355,6 +360,7 @@ export default function WalletPage() {
                     <TableRow>
                       <TableHead>模型</TableHead>
                       <TableHead>Tokens(输入/输出)</TableHead>
+                      <TableHead className="text-right">视觉 Tokens</TableHead>
                       <TableHead className="text-right">费用(元)</TableHead>
                       <TableHead>结果</TableHead>
                       <TableHead>时间</TableHead>
@@ -368,6 +374,9 @@ export default function WalletPage() {
                         </TableCell>
                         <TableCell className="tabular-nums">
                           {formatNumber(u.promptTokens)} / {formatNumber(u.completionTokens)}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {formatNumber(u.visionTokens)}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
                           ¥{credits2yuan(u.costCredits)}

@@ -59,6 +59,7 @@ public class SecurityConfig {
                         "/commands",
                         "/sagas",
                         "/audit",
+                        "/usage",
                         "/login")
                     .permitAll()
                     // 历史数据面拉取端点仍按已登记契约匿名+网络隔离;新增控制端点一律服务身份认证。

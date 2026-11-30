@@ -137,7 +137,11 @@ class AuthSessionIntegrationTest extends RefreshTestSupport {
   @Order(6)
   void spaDeepLinksAnonymousReachableForEveryFrontendRoute() throws Exception {
     for (String route :
-        new String[] {"/wallet", "/payments", "/pricing", "/topology", "/keys", "/login"}) {
+        new String[] {
+          "/wallet", "/payments", "/control", "/usage", "/tenants", "/plans", "/policies",
+          "/catalog", "/services", "/commands", "/sagas", "/audit", "/pricing", "/topology",
+          "/keys", "/login"
+        }) {
       MvcResult result = mvc.perform(get(route)).andReturn();
       int s = result.getResponse().getStatus();
       Assertions.assertTrue(s == 200 || s == 404, route + " 必须 200(index 回退)或 404(无前端产物),实际:" + s);

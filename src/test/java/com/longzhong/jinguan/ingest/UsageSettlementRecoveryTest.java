@@ -248,6 +248,7 @@ class UsageSettlementRecoveryTest extends UsageSettlementTestSupport {
                 1,
                 0,
                 0,
+                0,
                 false,
                 0,
                 "CNY",

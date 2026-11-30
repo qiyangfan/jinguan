@@ -1,16 +1,28 @@
 ## Purpose
 
-计量接收 → 账本扣账:对齐 muniu `UsageRow`(PascalCase,Go 无 json tag,漂移即静默丢字段),按 APIKeyID 绑定归账,Bearer 静态 token。
+计量接收 → 账本扣账与用量观测:对齐 muniu `UsageRow`(PascalCase,Go 无 json tag,漂移即静默丢字段),按 APIKeyID 绑定归账;muniu 服务身份(`control:usage`)+ `source` 信封;已认证生产方的 `kind=LLM` 事件按 source/model 非计费观测。
 
 ## Requirements
 
 ### Requirement: ingest 行契约
 
-`POST /ingest/usage` 必须接受 `{"rows":[UsageRow]}` 负载,行字段名逐字段对齐 muniu UsageRow(PascalCase record,禁止改 camelCase);认证必须 (MUST) 经 Bearer 静态 token(`jinguan.ingest.token`),token 比对必须 (MUST) 使用常数时间比较(如 MessageDigest.isEqual),消除时序侧信道。
+`POST /ingest/usage` 必须接受 `{"source":"muniu","schema_version":1,"rows":[UsageRow]}`
+负载；认证必须 (MUST) 经 muniu 的服务身份 Bearer（managed=Keycloak client credentials，
+scope `control:usage`；local pre-shared 仅回环），`source` 必须 (MUST) 为 muniu，
+`schema_version` 必须 (MUST) 为 1；行字段名逐字段对齐 muniu UsageRow（PascalCase record，
+禁止改 camelCase），未知信封/行字段必须 (MUST) 400。
 
 #### Scenario: 错误 token 拒绝
-- **WHEN** Bearer token 与配置不符
-- **THEN** 401,整批不处理;比对耗时与错误位置无关
+- **WHEN** Bearer token 无效、缺失或缺少 `control:usage` scope
+- **THEN** 401/403，整批不处理
+
+#### Scenario: 来源不一致拒绝
+- **WHEN** 认证服务不是 muniu，或信封 `source` 不是 muniu
+- **THEN** 403，整批不处理，不落库
+
+#### Scenario: 未知字段拒绝
+- **WHEN** 信封或行携带契约外字段
+- **THEN** 400，整批不处理
 
 ### Requirement: 逐行独立事务与部分成功
 
@@ -55,12 +67,22 @@
 
 ### Requirement: 用量明细留存
 
-每一行 SHALL 先于扣账可靠保存到既有用量明细,usage_id 全局唯一,原始计费事实不可改写。处理投影 SHALL 支持 pending 及既有 accepted/replayed/skipped_unbound/skipped_free/skipped_insufficient;pending 表示已接收但处理未完成。accepted/replayed SHALL 作为已结算终态,后续失败不得降级。恢复 SHALL 更新原行投影与尝试统计,不新建重复用量;每次接收或恢复尝试 SHALL 只计一次。
+每一行 SHALL 先于扣账可靠保存到既有用量明细,usage_id 全局唯一,原始计费事实不可改写;
+token 维度 SHALL 含 prompt/completion/reasoning/cached/vision,其中 `vision_tokens` 为
+prompt 输入中的图像/视频 token 子集,历史行与非视觉请求默认 0。处理投影 SHALL 支持
+pending 及既有 accepted/replayed/skipped_unbound/skipped_free/skipped_insufficient;
+pending 表示已接收但处理未完成。accepted/replayed SHALL 作为已结算终态,后续失败不得降级。
+恢复 SHALL 更新原行投影与尝试统计,不新建重复用量;每次接收或恢复尝试 SHALL 只计一次。
 
 #### Scenario: 每行有解释
 
 - **WHEN** 任意一行用量被处理,无论结果
-- **THEN** 明细可解释已结算、待结算、未绑定、免费或失败状态及尝试记录
+- **THEN** 明细可解释已结算、待结算、未绑定、免费或失败状态及 token 维度/尝试记录
+
+#### Scenario: 多模态 token 可对账
+
+- **WHEN** 一行多模态用量入账
+- **THEN** 明细可按 prompt/completion/reasoning/cached/vision 解释扣款
 
 #### Scenario: 已结算投影不降级
 
@@ -76,11 +98,13 @@
 
 ### Requirement: 账单查询
 
-用户必须 (MUST) 能分页查询本人用量明细(新→旧);ADMIN 必须 (MUST) 能按用户查询;明细与账本流水可互相印证(USAGE 分录 ↔ accepted 明细行,经 refId="usage:{id}" 关联)。
+用户必须 (MUST) 能分页查询本人用量明细(新→旧);ADMIN 必须 (MUST) 能按用户查询;
+明细与账本流水可互相印证(USAGE 分录 ↔ accepted 明细行,经 refId="usage:{id}" 关联),
+token 明细 SHALL 含视觉 token。
 
 #### Scenario: 争议对账
 - **WHEN** 用户质疑一笔 USAGE 扣账
-- **THEN** 经分录 refId 定位到明细行,核对模型/token/费用
+- **THEN** 经分录 refId 定位到明细行,核对模型/token(含视觉)/费用
 
 ### Requirement: 欠费停服联动
 
@@ -133,7 +157,11 @@
 
 ### Requirement: 跨产品用量接收
 
-控制面 SHALL 接收 kongming 与 muniu 的用量事件，带 source/tenant/subject/entitlement 维度；幂等键 SHALL 防重复计费；muniu 既有 UsageRow 契约 SHALL 保持不变；LLM token/费用 SHALL 只由 muniu 上报，kongming SHALL NOT 重复上报。
+控制面 SHALL 接收 kongming 与 muniu 的用量事件，带 source/tenant/subject/entitlement
+维度；幂等键 SHALL 防重复接收与聚合；muniu 既有 UsageRow 契约 SHALL 保持不变；LLM **计费行**
+SHALL 只由 muniu 上报；直连 LLM 用量 MAY 由已认证生产方以 `kind=LLM` 非计费事件上报，
+每个 LLM 调用 SHALL 只由一个生产方上报（经 muniu 的调用由 muniu 报，直连由调用方报），
+控制面 SHALL NOT 从此类事件扣费。
 
 #### Scenario: kongming 上报
 
@@ -147,8 +175,9 @@
 
 #### Scenario: 拒绝双计
 
-- WHEN kongming 上报 LLM token/费用
-- THEN 拒绝或丢弃，不进入计费
+- WHEN 同一 LLM 调用经 muniu 路由
+- THEN 只由 muniu 报计费行，调用方不报该调用的 LLM 事件
+- AND 直连 LLM 调用只由调用方报非计费事件，不产生计费行
 
 ### Requirement: 用量保留与清理
 
@@ -189,3 +218,24 @@
 
 - WHEN 无服务身份推送 usage/health
 - THEN 401/403，不落库
+
+### Requirement: LLM 用量事件与模型维度
+
+控制面 SHALL 接受已认证生产方的 `kind=LLM` 用量事件作为非计费观测；事件 SHALL 可选带
+`model`，按 source/tenant/subject/model/metric/day 聚合；SHALL NOT 写入 usage_records、
+钱包或账单；SHALL NOT 接受提示词/结果/凭据；source SHALL 为认证服务主体。
+
+#### Scenario: 直连 LLM 事件
+
+- WHEN 已认证的直连生产方上报 kind=LLM 事件
+- THEN 事件落库并聚合，不写计费行/钱包
+
+#### Scenario: 模型维度
+
+- WHEN 同一租户/指标下出现多个 model
+- THEN 聚合按 model 分桶，接口可按 model 过滤
+
+#### Scenario: 计费隔离
+
+- WHEN 任意生产方上报 LLM 事件
+- THEN 不产生 usage_records、不扣钱包、不生成账单

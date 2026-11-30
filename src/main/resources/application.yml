@@ -70,9 +70,6 @@ jinguan:
     enabled: ${JINGUAN_BREAKGLASS_ENABLED:false}
     token: ${JINGUAN_BREAKGLASS_TOKEN:}
     ttl-minutes: ${JINGUAN_BREAKGLASS_TTL_MINUTES:15}
-  ingest:
-    # muniu IngestSink 使用的 Bearer Token。
-    token: ${JINGUAN_INGEST_TOKEN:dev-ingest-token}
   payment:
     order-ttl-minutes: ${JINGUAN_PAYMENT_TTL_MINUTES:60}   # 订单支付有效期。
     expiry-scan-seconds: ${JINGUAN_PAYMENT_SCAN_SECONDS:30} # 过期状态扫描间隔。

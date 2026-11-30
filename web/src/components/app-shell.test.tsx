@@ -37,7 +37,7 @@ describe("AppShell", () => {
     renderShell();
 
     expect(screen.getByText("钱包内容")).toBeInTheDocument();
-    for (const label of ["钱包", "支付", "价目管理", "渠道拓扑", "密钥绑定"]) {
+    for (const label of ["钱包", "支付", "用量观测", "价目管理", "渠道拓扑", "密钥绑定"]) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
     expect(screen.getAllByText("alice · 管理员").length).toBeGreaterThan(0);

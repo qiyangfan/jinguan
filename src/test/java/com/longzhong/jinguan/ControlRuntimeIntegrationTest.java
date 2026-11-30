@@ -232,7 +232,7 @@ class ControlRuntimeIntegrationTest extends ControlTestSupport {
 
   @Test
   @Order(4)
-  void usageIngestEnforcesLlmOwnershipAndStaysIdempotent() throws Exception {
+  void usageIngestAcceptsDirectLlmObservationAndStaysIdempotent() throws Exception {
     String now = Instant.now().minusSeconds(60).toString();
     String event =
         "{\"events\":[{\"eventId\":\"evt-1\",\"tenantKey\":\"t1\",\"subject\":\"sub-1\","
@@ -248,21 +248,86 @@ class ControlRuntimeIntegrationTest extends ControlTestSupport {
 
     String kongmingLlm =
         "{\"events\":[{\"eventId\":\"evt-llm\",\"metric\":\"llm.tokens\",\"quantity\":1,"
-            + "\"unit\":\"count\",\"kind\":\"LLM\",\"occurredAt\":\""
+            + "\"unit\":\"count\",\"kind\":\"LLM\",\"model\":\"qwen-max\",\"occurredAt\":\""
             + now
             + "\"}]}";
-    expectStatus(400, servicePost("kongming", "/ingest/events", kongmingLlm));
+    MvcResult kongmingAccepted = servicePost("kongming", "/ingest/events", kongmingLlm);
+    expectStatus(200, kongmingAccepted);
+    expectJson(kongmingAccepted, "/accepted", "1");
+    expectTrue(
+        "qwen-max"
+            .equals(
+                jdbc.queryForObject(
+                    "SELECT model FROM usage_events WHERE event_id = 'evt-llm'", String.class)),
+        "直连 LLM 事件必须落模型维度");
 
     String muniuLlm =
         "{\"events\":[{\"eventId\":\"evt-llm-2\",\"metric\":\"llm.tokens\",\"quantity\":9,"
-            + "\"unit\":\"count\",\"kind\":\"LLM\",\"occurredAt\":\""
+            + "\"unit\":\"count\",\"kind\":\"LLM\",\"model\":\"gpt-5\",\"occurredAt\":\""
             + now
             + "\"}]}";
     MvcResult muniuAccepted = servicePost("muniu", "/ingest/events", muniuLlm);
     expectStatus(200, muniuAccepted);
     expectJson(muniuAccepted, "/accepted", "1");
+
+    String invalid =
+        "{\"events\":[{\"eventId\":\"evt-bad\",\"metric\":\"llm.tokens\",\"quantity\":1,"
+            + "\"unit\":\"count\",\"kind\":\"AUDIO\",\"occurredAt\":\""
+            + now
+            + "\"}]}";
+    expectStatus(400, servicePost("kongming", "/ingest/events", invalid));
     MvcResult audits = adminGet(adminToken, "/admin/audit-events?action=USAGE_REJECT");
     expectTrue(body(audits).size() >= 1, "用量拒绝必须审计");
+  }
+
+  @Test
+  @Order(11)
+  void usageRowsRequireServiceIdentityAndOwnSource() throws Exception {
+    String envelope = "{\"source\":\"muniu\",\"schema_version\":1,\"rows\":[]}";
+    expectStatus(200, servicePost("muniu", "/ingest/usage", envelope));
+    String muniuRow =
+        "{\"source\":\"muniu\",\"schema_version\":1,\"rows\":[{\"ID\":\"vision-1\","
+            + "\"RequestID\":\"r\",\"TenantID\":\"t1\",\"APIKeyID\":\"mk-none\","
+            + "\"Provider\":\"p\",\"ModelAlias\":\"m\",\"UpstreamModel\":\"u\","
+            + "\"Stream\":false,\"Status\":\"error\",\"ErrorClass\":\"\","
+            + "\"PromptTokens\":1,\"CompletionTokens\":1,\"ReasoningTokens\":0,"
+            + "\"CachedTokens\":0,\"VisionTokens\":2,\"Estimated\":false,"
+            + "\"CostCredits\":0,\"Currency\":\"CNY\",\"LatencyFirstTokenMs\":1,"
+            + "\"LatencyTotalMs\":2,\"CreatedAt\":\"2026-11-28T00:00:00Z\"}]}";
+    expectStatus(200, servicePost("muniu", "/ingest/usage", muniuRow));
+    expectStatus(401, servicePostWithToken("muniu", "/ingest/usage", envelope, null, "127.0.0.1"));
+    expectStatus(
+        403, servicePostWithToken("muniu", "/ingest/usage", envelope, SERVICE_TOKEN, "10.1.2.3"));
+    expectStatus(403, servicePost("kongming", "/ingest/usage", envelope));
+    expectStatus(
+        403,
+        servicePost(
+            "kongming",
+            "/ingest/usage",
+            "{\"source\":\"kongming\",\"schema_version\":1,\"rows\":[]}"));
+    expectStatus(
+        403,
+        servicePost(
+            "muniu",
+            "/ingest/usage",
+            "{\"source\":\"kongming\",\"schema_version\":1,\"rows\":[]}"));
+    expectStatus(
+        400,
+        servicePost(
+            "muniu", "/ingest/usage", "{\"source\":\"muniu\",\"schema_version\":2,\"rows\":[]}"));
+    expectStatus(
+        400,
+        servicePost(
+            "muniu",
+            "/ingest/usage",
+            "{\"source\":\"muniu\",\"schema_version\":1,\"rows\":[],\"extra\":1}"));
+    expectStatus(
+        400,
+        servicePost(
+            "muniu",
+            "/ingest/usage",
+            "{\"source\":\"muniu\",\"schema_version\":1,"
+                + "\"rows\":[{\"ID\":\"u-x\",\"Extra\":1}]}"));
   }
 
   @Test

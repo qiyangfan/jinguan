@@ -34,6 +34,10 @@ class UsageSettlementTestSupport {
   }
 
   IngestUsageRow row(String id, String keyId, long cost) {
+    return row(id, keyId, cost, 0);
+  }
+
+  IngestUsageRow row(String id, String keyId, long cost, long visionTokens) {
     return new IngestUsageRow(
         id,
         "req-" + id,
@@ -49,6 +53,7 @@ class UsageSettlementTestSupport {
         20,
         0,
         0,
+        visionTokens,
         false,
         cost,
         "CNY",

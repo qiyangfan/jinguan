@@ -89,7 +89,7 @@ public interface UsageRecordRepository extends JpaRepository<UsageRecordEntity, 
           """
           SELECT id, usage_id, key_id, tenant_id, model_alias, upstream_model, status,
                  error_class, prompt_tokens, completion_tokens, reasoning_tokens,
-                 cached_tokens, cost_credits, currency, source_created_at, subject,
+                 cached_tokens, vision_tokens, cost_credits, currency, source_created_at, subject,
                  final_outcome, attempts, last_attempt_at, last_settlement_attempt_at
           FROM usage_records
           WHERE subject = :subject AND final_outcome IN ('pending','skipped_insufficient')

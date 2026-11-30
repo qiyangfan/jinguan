@@ -1322,38 +1322,19 @@ export interface components {
             amountCredits?: number;
             currency: string;
         };
-        Envelope: {
-            rows?: components["schemas"]["IngestUsageRow"][];
-        };
-        IngestUsageRow: {
-            ID?: string;
-            RequestID?: string;
-            TenantID?: string;
-            APIKeyID?: string;
-            Provider?: string;
-            ModelAlias?: string;
-            UpstreamModel?: string;
-            Stream?: boolean;
-            Status?: string;
-            ErrorClass?: string;
-            /** Format: int64 */
-            PromptTokens?: number;
-            /** Format: int64 */
-            CompletionTokens?: number;
-            /** Format: int64 */
-            ReasoningTokens?: number;
-            /** Format: int64 */
-            CachedTokens?: number;
-            Estimated?: boolean;
-            /** Format: int64 */
-            CostCredits?: number;
-            Currency?: string;
-            /** Format: int64 */
-            LatencyFirstTokenMs?: number;
-            /** Format: int64 */
-            LatencyTotalMs?: number;
-            CreatedAt?: string;
-            success?: boolean;
+        IngestResult: {
+            /** Format: int32 */
+            received?: number;
+            /** Format: int32 */
+            accepted?: number;
+            /** Format: int32 */
+            replayed?: number;
+            /** Format: int32 */
+            skippedUnbound?: number;
+            /** Format: int32 */
+            skippedFree?: number;
+            /** Format: int32 */
+            skippedInsufficient?: number;
         };
         HeartbeatAck: {
             serviceId?: string;
@@ -1543,6 +1524,8 @@ export interface components {
             /** Format: int64 */
             cachedTokens?: number;
             /** Format: int64 */
+            visionTokens?: number;
+            /** Format: int64 */
             costCredits?: number;
             currency?: string;
             sourceCreatedAt?: string;
@@ -1604,6 +1587,7 @@ export interface components {
             source?: string;
             tenantKey?: string;
             subject?: string;
+            model?: string;
             metric?: string;
             /** Format: date */
             day?: string;
@@ -1985,15 +1969,13 @@ export interface operations {
     accept: {
         parameters: {
             query?: never;
-            header?: {
-                Authorization?: string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Envelope"];
+                "application/json": Record<string, never>;
             };
         };
         responses: {
@@ -2003,7 +1985,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": Record<string, never>;
+                    "*/*": components["schemas"]["IngestResult"];
                 };
             };
         };
@@ -3338,6 +3320,7 @@ export interface operations {
                 source?: string;
                 tenant?: string;
                 subject?: string;
+                model?: string;
             };
             header?: never;
             path?: never;

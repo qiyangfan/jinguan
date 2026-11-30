@@ -31,6 +31,9 @@ public class UsageEventEntity {
   @Column(name = "entitlement_key", length = 128)
   private String entitlementKey;
 
+  @Column(length = 128)
+  private String model;
+
   @Column(nullable = false, length = 64)
   private String metric;
 
@@ -55,29 +58,20 @@ public class UsageEventEntity {
   /** JPA 无参构造。 */
   protected UsageEventEntity() {}
 
-  static UsageEventEntity of(
-      String source,
-      String eventId,
-      String tenantKey,
-      String subject,
-      String entitlementKey,
-      String metric,
-      long quantity,
-      String unit,
-      String kind,
-      Instant occurredAt) {
+  static UsageEventEntity of(String source, UsageEventDraft draft) {
     UsageEventEntity entity = new UsageEventEntity();
     entity.id = UUID.randomUUID().toString();
     entity.source = source;
-    entity.eventId = eventId;
-    entity.tenantKey = tenantKey;
-    entity.subject = subject;
-    entity.entitlementKey = entitlementKey;
-    entity.metric = metric;
-    entity.quantity = quantity;
-    entity.unit = unit;
-    entity.kind = kind;
-    entity.occurredAt = occurredAt;
+    entity.eventId = draft.eventId();
+    entity.tenantKey = draft.tenantKey();
+    entity.subject = draft.subject();
+    entity.entitlementKey = draft.entitlementKey();
+    entity.model = draft.model();
+    entity.metric = draft.metric();
+    entity.quantity = draft.quantity();
+    entity.unit = draft.unit();
+    entity.kind = draft.kind();
+    entity.occurredAt = draft.occurredAt();
     entity.receivedAt = Instant.now();
     return entity;
   }
@@ -104,6 +98,10 @@ public class UsageEventEntity {
 
   public String getEntitlementKey() {
     return entitlementKey;
+  }
+
+  public String getModel() {
+    return model;
   }
 
   public String getMetric() {

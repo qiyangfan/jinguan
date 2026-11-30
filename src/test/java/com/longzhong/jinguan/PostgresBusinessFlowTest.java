@@ -197,6 +197,7 @@ class PostgresBusinessFlowTest {
         20,
         0,
         0,
+        0,
         false,
         cost,
         "CNY",

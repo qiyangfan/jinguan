@@ -20,7 +20,7 @@ Spring Boot + **Spring Modulith**(模块依赖 CI 门禁 + 模块间领域事件
 | `payment` | 支付单状态机 + `PaymentProvider` 出站端口 | mock 渠道演示闭环;订单超时双保险(**懒过期守门保资金正确性 + 游标批量扫描收敛状态**,方案谱系见 [docs/design/payment-timeout.md](docs/design/payment-timeout.md));真实 PSP = 未来一个 adapter |
 | `pricing` | 渠道/价目运营 + 下发契约端点 | 对齐 muniu `admin.PricingView` 逐字段 |
 | `topology` | 拓扑三件套运营 + 下发契约端点(第四根管子) | ETag=内容哈希;官方厂商预设目录(`GET /admin/topology/presets`)供管理页一键回填 |
-| `ingest` | 计量接收 → 账本扣账 | 对齐 muniu `UsageRow` PascalCase 负载,Bearer 静态 token |
+| `ingest` | 计量接收 → 账本扣账 | 对齐 muniu `UsageRow` PascalCase 负载,服务身份 `control:usage` |
 | `security` | JWT + Spring Security(横切) | 无状态;`@AuthenticationPrincipal` 注入 uid |
 
 纪律:全库禁 public setter(工厂+意图方法);词汇统一(`*Service`=应用服务、
@@ -32,11 +32,11 @@ Spring Boot + **Spring Modulith**(模块依赖 CI 门禁 + 模块间领域事件
 |---|---|---|
 | 价目下发 | 锦官 → muniu 拉取 | `GET /control/v1/pricing` → `{"pricing":[PricingView]}`(input/multiplier 去尾零字符串) |
 | key 吊销 | 锦官 → muniu 拉取 | `GET /control/v1/key-revocations` → `{"version","revoked"}`(版本单调) |
-| 计量 ingest | muniu → 锦官推送 | `POST /ingest/usage` `{"rows":[UsageRow]}`(⚠ Go 无 json tag,PascalCase)+ Bearer |
+| 计量 ingest | muniu → 锦官推送 | `POST /ingest/usage` `{"source":"muniu","schema_version":1,"rows":[UsageRow]}`(⚠ Go 无 json tag,PascalCase)+ muniu 服务身份 `control:usage`;source 必须为 muniu |
 | 拓扑下发 | 锦官 → muniu 拉取 | `GET /control/v1/topology` → `TopologyPayload`(providers/model_routes/models;ETag 条件请求 304) |
 
 ⚠ muniu 的两个拉取目前不带认证头(数据面现实),`/control/v1/*` 依赖部署网络
-隔离保护;为数据面增加拉取认证头是双方演进项(与采集面 `/actuator/prometheus` 合为一条,见下文「演进登记」)。ingest 已带 Bearer。
+隔离保护;为数据面增加拉取认证头是双方演进项(与采集面 `/actuator/prometheus` 合为一条,见下文「演进登记」)。ingest 已切服务身份(Keycloak `control:usage`;本地 pre-shared 仅回环),静态 ingest token 已退役。
 
 key 吊销下发已实现(2026-09-12):**终态吊销**(`key_revocations` append-only,
 ADMIN `POST /admin/keys/{id}/revoke`,不可逆)+ **欠费停服**(`users.suspended_at`,

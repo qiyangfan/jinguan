@@ -37,6 +37,34 @@ describe("WalletPage", () => {
     expect(screen.getByText("暂无用量")).toBeInTheDocument();
   });
 
+  it("用量明细展示视觉 token", async () => {
+    vi.mocked(fetchUsage).mockResolvedValue([
+      {
+        id: "1",
+        usageId: "u-1",
+        keyId: "mk-1",
+        modelAlias: "vision-model",
+        upstreamModel: null,
+        status: "ok",
+        promptTokens: 1000,
+        completionTokens: 200,
+        reasoningTokens: 0,
+        cachedTokens: 0,
+        visionTokens: 1024,
+        costCredits: "1000",
+        currency: "CNY",
+        subject: "sub-u1",
+        finalOutcome: "accepted",
+        attempts: 1,
+        lastAttemptAt: "2026-11-29T08:00:00Z",
+      },
+    ]);
+    renderWithQuery(<WalletPage />);
+
+    expect((await screen.findAllByText("1,024")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("视觉 Tokens").length).toBeGreaterThan(0);
+  });
+
   it("提交手工入账后显示新余额", async () => {
     renderWithQuery(<WalletPage />);
     await screen.findByText("¥5.0");

@@ -10,6 +10,17 @@
       "unit": "count",
       "kind": "PRODUCT",
       "occurredAt": "2026-11-27T08:00:00Z"
+    },
+    {
+      "eventId": "evt-2026-11-27-llm-0001",
+      "tenantKey": "t1",
+      "subject": "sub-1",
+      "metric": "llm.tokens",
+      "quantity": 1200,
+      "unit": "tokens",
+      "kind": "LLM",
+      "model": "qwen-max",
+      "occurredAt": "2026-11-27T08:05:00Z"
     }
   ]
 }

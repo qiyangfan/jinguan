@@ -69,6 +69,7 @@ class ApiKeyBindingContractTest {
                     1,
                     0,
                     0,
+                    0,
                     false,
                     100,
                     "CNY",

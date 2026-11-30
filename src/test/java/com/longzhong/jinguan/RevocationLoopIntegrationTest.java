@@ -35,6 +35,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
       "spring.datasource.username=sa",
       "spring.datasource.password=",
       "jinguan.security.jwt-secret=test-secret-0123456789abcdef-0123456789abcdef",
+      "jinguan.service-auth.local-token=test-service-token",
     })
 class RevocationLoopIntegrationTest extends RefreshTestSupport {
 
@@ -109,11 +110,7 @@ class RevocationLoopIntegrationTest extends RefreshTestSupport {
 
     final long before = currentVersion();
     // 欠费用量会保留明细并设置停服状态。
-    mvc.perform(
-            post("/ingest/usage")
-                .header(AUTHORIZATION, BEARER + "dev-ingest-token")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(ingestRow("rv-u-1", "mk-loop-1", 500_000)))
+    IngestTestSupport.usage(mvc, ingestRow("rv-u-1", "mk-loop-1", 500_000))
         .andExpect(status().isOk())
         .andExpect(MockMvcResultMatchers.jsonPath("$.skippedInsufficient").value(1));
 
@@ -126,11 +123,7 @@ class RevocationLoopIntegrationTest extends RefreshTestSupport {
         .andExpect(MockMvcResultMatchers.jsonPath("$.revoked[1]").value("mk-loop-2"));
 
     // 重复欠费不再推进版本。
-    mvc.perform(
-            post("/ingest/usage")
-                .header(AUTHORIZATION, BEARER + "dev-ingest-token")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(ingestRow("rv-u-2", "mk-loop-2", 500_000)))
+    IngestTestSupport.usage(mvc, ingestRow("rv-u-2", "mk-loop-2", 500_000))
         .andExpect(status().isOk())
         .andExpect(MockMvcResultMatchers.jsonPath("$.skippedInsufficient").value(1));
     Assertions.assertEquals(before + 1, currentVersion(), "幂等置位不得重复 bump 水位");
@@ -244,12 +237,13 @@ class RevocationLoopIntegrationTest extends RefreshTestSupport {
   private static String ingestRow(String id, String keyId, long costCredits) {
     // muniu UsageRow 使用 PascalCase 字段名。
     return """
-        {"rows":[{"ID":"%s","RequestID":"r","TenantID":"t1","APIKeyID":"%s",
-          "Provider":"deepseek","ModelAlias":"deepseek-chat","UpstreamModel":"deepseek-chat",
-          "Stream":true,"Status":"ok","ErrorClass":"","PromptTokens":1,
-          "CompletionTokens":1,"ReasoningTokens":0,"CachedTokens":0,"Estimated":false,
-          "CostCredits":%d,"Currency":"CNY","LatencyFirstTokenMs":1,
-          "LatencyTotalMs":1,"CreatedAt":"2026-09-12T00:00:00Z"}]}"""
+        {"ID":"%s","RequestID":"r","TenantID":"t1","APIKeyID":"%s",
+         "Provider":"deepseek","ModelAlias":"deepseek-chat","UpstreamModel":"deepseek-chat",
+         "Stream":true,"Status":"ok","ErrorClass":"","PromptTokens":1,
+         "CompletionTokens":1,"ReasoningTokens":0,"CachedTokens":0,
+         "VisionTokens":0,"Estimated":false,
+         "CostCredits":%d,"Currency":"CNY","LatencyFirstTokenMs":1,
+         "LatencyTotalMs":1,"CreatedAt":"2026-09-12T00:00:00Z"}"""
         .formatted(id, keyId, costCredits);
   }
 }

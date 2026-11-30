@@ -1,46 +1,82 @@
 package com.longzhong.jinguan.ingest;
 
-import jakarta.validation.Valid;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
+import com.longzhong.jinguan.common.ForbiddenException;
+import com.longzhong.jinguan.common.StrictJson;
+import com.longzhong.jinguan.serviceidentity.ServiceAuthService;
+import com.longzhong.jinguan.serviceidentity.ServicePrincipal;
+import com.longzhong.jinguan.serviceidentity.ServiceScopes;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.ArrayList;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
-import org.springframework.validation.annotation.Validated;
+import java.util.Set;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
-/** 计量接收契约端点(入站适配器):muniu IngestSink 推送,Bearer 静态 token 认证。 */
+/** 计量接收端点:muniu UsageRow 批量上报;服务身份 + source 信封。 */
 @RestController
-@Validated
 public class IngestController {
 
-  /** 计量 ingest 请求信封；rows 为 muniu UsageRow 形态。 */
-  public record Envelope(@Valid List<IngestUsageRow> rows) {}
+  /** 计费行来源:LLM 计费只由 muniu 上报,直连调用只能走事件 lane。 */
+  static final String SOURCE_MUNIU = "muniu";
+
+  private static final Set<String> ENVELOPE_FIELDS = Set.of("source", "schema_version", "rows");
+  private static final int SCHEMA_VERSION = 1;
 
   private final IngestService ingest;
-  private final String expectedToken;
+  private final ServiceAuthService serviceAuth;
+  private final ObjectMapper mapper;
 
   public IngestController(
-      IngestService ingest, @Value("${jinguan.ingest.token}") String expectedToken) {
+      IngestService ingest, ServiceAuthService serviceAuth, ObjectMapper mapper) {
     this.ingest = ingest;
-    this.expectedToken = expectedToken;
+    this.serviceAuth = serviceAuth;
+    this.mapper = mapper;
   }
 
   @PostMapping("/ingest/usage")
-  public Object accept(
-      @RequestHeader(value = "Authorization", required = false) String authorization,
-      @RequestBody Envelope envelope) {
-    // 恒时比较(MessageDigest.isEqual):消除按位短路带来的时序侧信道
-    byte[] expected = ("Bearer " + expectedToken).getBytes(StandardCharsets.UTF_8);
-    byte[] actual =
-        authorization == null ? new byte[0] : authorization.getBytes(StandardCharsets.UTF_8);
-    if (!MessageDigest.isEqual(expected, actual)) {
-      return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "ingest token 无效");
+  public IngestService.IngestResult accept(HttpServletRequest http, @RequestBody JsonNode body) {
+    ServicePrincipal principal = serviceAuth.authenticate(http, ServiceScopes.USAGE);
+    requireOwnSource(body, principal);
+    requireSchemaVersion(body);
+    return ingest.accept(parseRows(body));
+  }
+
+  private static void requireOwnSource(JsonNode body, ServicePrincipal principal) {
+    StrictJson.requireOnly(body, ENVELOPE_FIELDS);
+    String source = StrictJson.requireText(body, "source");
+    if (!SOURCE_MUNIU.equals(source) || !SOURCE_MUNIU.equals(principal.serviceId())) {
+      throw new ForbiddenException("用量行仅允许 muniu 上报");
     }
-    return ingest.accept(envelope.rows() == null ? List.of() : envelope.rows());
+  }
+
+  private static void requireSchemaVersion(JsonNode body) {
+    JsonNode version = body.path("schema_version");
+    if (!version.isIntegralNumber()
+        || !version.canConvertToInt()
+        || version.asInt() != SCHEMA_VERSION) {
+      throw new IllegalArgumentException("schema_version 必须为 " + SCHEMA_VERSION);
+    }
+  }
+
+  private List<IngestUsageRow> parseRows(JsonNode body) {
+    JsonNode rows = body.path("rows");
+    if (!rows.isArray()) {
+      throw new IllegalArgumentException("rows 必须是数组");
+    }
+    List<IngestUsageRow> parsed = new ArrayList<>();
+    rows.forEach(
+        element -> {
+          StrictJson.requireOnly(element, IngestUsageRow.FIELDS);
+          try {
+            parsed.add(mapper.treeToValue(element, IngestUsageRow.class));
+          } catch (JacksonException e) {
+            throw new IllegalArgumentException("用量行格式非法", e);
+          }
+        });
+    return parsed;
   }
 }

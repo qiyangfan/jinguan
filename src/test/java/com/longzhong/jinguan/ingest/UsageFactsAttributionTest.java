@@ -1,21 +1,19 @@
 package com.longzhong.jinguan.ingest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.longzhong.jinguan.IngestTestSupport;
 import com.longzhong.jinguan.common.IdempotencyConflictException;
 import com.longzhong.jinguan.user.PrincipalEntity;
 import com.longzhong.jinguan.user.PrincipalRepository;
 import com.longzhong.jinguan.wallet.WalletService;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -27,6 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
       "spring.datasource.url=jdbc:h2:mem:jinguan-facts;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
       "spring.datasource.username=sa",
       "spring.datasource.password=",
+      "jinguan.service-auth.local-token=test-service-token",
     })
 class UsageFactsAttributionTest {
 
@@ -63,6 +62,7 @@ class UsageFactsAttributionTest {
         null,
         10,
         20,
+        0,
         0,
         0,
         false,
@@ -160,22 +160,16 @@ class UsageFactsAttributionTest {
 
     // 超长 usage_id 无法保存时返回非 2xx，且不新增账本分录。
     String longId = "x".repeat(65);
-    mvc.perform(
-            post("/ingest/usage")
-                .header("Authorization", "Bearer dev-ingest-token")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    ("{\"rows\":[{\"ID\":\""
-                            + longId
-                            + "\",\"RequestID\":\"r\",\"APIKeyID\":\"mk-f4\",\"Provider\":\"p\","
-                            + "\"ModelAlias\":\"m\",\"Stream\":false,\"Status\":\"ok\","
-                            + "\"ErrorClass\":\"\","
-                            + "\"PromptTokens\":1,"
-                            + "\"CompletionTokens\":1,\"ReasoningTokens\":0,\"CachedTokens\":0,"
-                            + "\"Estimated\":false,\"CostCredits\":100,\"Currency\":\"CNY\","
-                            + "\"LatencyTotalMs\":10}]}")
-                        .getBytes(StandardCharsets.UTF_8)))
-        .andExpect(status().is5xxServerError());
+    String row =
+        "{\"ID\":\""
+            + longId
+            + "\",\"RequestID\":\"r\",\"APIKeyID\":\"mk-f4\",\"Provider\":\"p\","
+            + "\"ModelAlias\":\"m\",\"Stream\":false,\"Status\":\"ok\","
+            + "\"ErrorClass\":\"\",\"PromptTokens\":1,"
+            + "\"CompletionTokens\":1,\"ReasoningTokens\":0,\"CachedTokens\":0,"
+            + "\"VisionTokens\":0,\"Estimated\":false,\"CostCredits\":100,\"Currency\":\"CNY\","
+            + "\"LatencyTotalMs\":10}";
+    IngestTestSupport.usage(mvc, row).andExpect(status().is5xxServerError());
     Assertions.assertTrue(
         usageRecords.findAll().stream().noneMatch(r -> longId.equals(r.getUsageId())),
         "存储失败的行不得落库");

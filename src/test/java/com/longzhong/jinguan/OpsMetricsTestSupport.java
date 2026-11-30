@@ -17,7 +17,6 @@ class OpsMetricsTestSupport {
 
   static final String AUTHORIZATION = "Authorization";
   static final String BEARER = "Bearer ";
-  static final String DEV_INGEST_TOKEN = "dev-ingest-token";
 
   @Autowired MockMvc mvc;
   @Autowired MeterRegistry registry;
@@ -64,12 +63,7 @@ class OpsMetricsTestSupport {
   }
 
   void ingest(String rowsJsonBody) throws Exception {
-    mvc.perform(
-            post("/ingest/usage")
-                .header(AUTHORIZATION, BEARER + DEV_INGEST_TOKEN)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"rows\":[" + rowsJsonBody + "]}"))
-        .andExpect(status().isOk());
+    IngestTestSupport.usage(mvc, rowsJsonBody).andExpect(status().isOk());
   }
 
   /** 构造与 muniu 字段名一致的用量行。 */
@@ -78,7 +72,8 @@ class OpsMetricsTestSupport {
         {"ID":"%s","RequestID":"r-%s","TenantID":"t1","APIKeyID":"%s",
          "Provider":"deepseek","ModelAlias":"deepseek-chat","UpstreamModel":"deepseek-chat",
          "Stream":true,"Status":"%s","ErrorClass":"","PromptTokens":100,
-         "CompletionTokens":50,"ReasoningTokens":0,"CachedTokens":0,"Estimated":false,
+         "CompletionTokens":50,"ReasoningTokens":0,"CachedTokens":0,
+         "VisionTokens":0,"Estimated":false,
          "CostCredits":%d,"Currency":"CNY","LatencyFirstTokenMs":120,
          "LatencyTotalMs":900,"CreatedAt":"2026-09-30T00:00:00Z"}"""
         .formatted(id, id, keyId, status, costCredits);
