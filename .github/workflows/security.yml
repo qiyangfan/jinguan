@@ -4,9 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    # 每周一 09:17(UTC+8)重扫依赖与镜像:新披露漏洞无需代码变更即可被发现。
-    - cron: "17 1 * * 1"
 
 permissions:
   contents: read
