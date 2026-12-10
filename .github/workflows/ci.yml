@@ -48,8 +48,16 @@ jobs:
           xmllint --noout pom.xml spotbugs-exclude.xml rulesets/*.xml docker/maven-settings.xml
       - name: hadolint
         run: |
-          docker run --rm -i -v "$PWD:/mnt" hadolint/hadolint:2.14.0 \
-            hadolint --config /mnt/.hadolint.yaml /mnt/Dockerfile
+          VERSION=2.15.1
+          ASSET="hadolint-linux-x86_64"
+          BASE="https://github.com/hadolint/hadolint/releases/download/v${VERSION}"
+          # 产物须按官方资产名落盘：checksums 按该名字登记，改名后校验会找不到文件。
+          curl -sSfL "${BASE}/${ASSET}" -o "/tmp/${ASSET}"
+          curl -sSfL "${BASE}/checksums.sha256" -o /tmp/hadolint_checksums.txt
+          # checksums 用「哈希 空格 星号 文件名」的二进制模式记法，分隔符不能只按空格匹配。
+          (cd /tmp && sha256sum --check <(grep -E " [* ]${ASSET}\$" hadolint_checksums.txt))
+          install -m 0755 "/tmp/${ASSET}" /usr/local/bin/hadolint
+          hadolint --config .hadolint.yaml Dockerfile
       - name: markdownlint
         run: npx --yes markdownlint-cli2@0.24.1
       - name: doc links
