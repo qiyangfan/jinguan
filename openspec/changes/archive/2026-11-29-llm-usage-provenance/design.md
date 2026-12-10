@@ -7,7 +7,7 @@
 - 控制面宪章：`docs/CONTROL-PLANE-BOUNDARY.md` 的“用量口径”与
   `docs/CONTROL-PLANE-PROJECT.md` §5.3 均写“LLM token/费用只由 muniu 上报；
   kongming 不重复上报”，并把“一个指标一个来源”列为不可越过边界。
-- kongming：[ADR-007](../../../../../kongming/docs/adr/007-introduce-muniu.md) 于 2026-09-26
+- kongming：[ADR-007](https://github.com/qiyangfan/kongming/blob/main/docs/adr/007-introduce-muniu.md) 于 2026-09-26
   修订为“muniu 是可选端点，官方直连是一等公民”；`infra/docker-compose.yml` 的
   `KM_AGENT_LLM_BASE_URL` 默认指向 dashscope；`control/usage.py` 只上报产品事件并禁止
   token/cost 字段；LLM 用量只落本地 `sys_llm_usage`；`runtime-usage-reporting` spec
