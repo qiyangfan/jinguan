@@ -29,11 +29,13 @@ jobs:
       - name: actionlint
         run: |
           VERSION=1.7.12
+          ASSET="actionlint_${VERSION}_linux_amd64.tar.gz"
           BASE="https://github.com/rhysd/actionlint/releases/download/v${VERSION}"
-          curl -sSfL "${BASE}/actionlint_${VERSION}_linux_amd64.tar.gz" -o /tmp/actionlint.tar.gz
+          # 产物须按官方资产名落盘：checksums 按该名字登记，改名后校验会找不到文件。
+          curl -sSfL "${BASE}/${ASSET}" -o "/tmp/${ASSET}"
           curl -sSfL "${BASE}/actionlint_${VERSION}_checksums.txt" -o /tmp/actionlint_checksums.txt
-          (cd /tmp && grep " actionlint_${VERSION}_linux_amd64.tar.gz\$" actionlint_checksums.txt | sha256sum --check)
-          tar -xzf /tmp/actionlint.tar.gz -C /tmp actionlint
+          (cd /tmp && sha256sum --check <(grep "  ${ASSET}\$" actionlint_checksums.txt))
+          tar -xzf "/tmp/${ASSET}" -C /tmp actionlint
           /tmp/actionlint -color
       - name: yamllint
         run: pipx run yamllint==1.38.0 -c .yamllint.yml .github docker-compose.yml

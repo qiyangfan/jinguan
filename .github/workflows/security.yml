@@ -19,11 +19,13 @@ jobs:
       - name: gitleaks
         run: |
           VERSION=8.30.1
+          ASSET="gitleaks_${VERSION}_linux_x64.tar.gz"
           BASE="https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}"
-          curl -sSfL "${BASE}/gitleaks_${VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          # 产物须按官方资产名落盘：checksums 按该名字登记，改名后校验会找不到文件。
+          curl -sSfL "${BASE}/${ASSET}" -o "/tmp/${ASSET}"
           curl -sSfL "${BASE}/gitleaks_${VERSION}_checksums.txt" -o /tmp/gitleaks_checksums.txt
-          (cd /tmp && grep " gitleaks_${VERSION}_linux_x64.tar.gz\$" gitleaks_checksums.txt | sha256sum --check)
-          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          (cd /tmp && sha256sum --check <(grep "  ${ASSET}\$" gitleaks_checksums.txt))
+          tar -xzf "/tmp/${ASSET}" -C /tmp gitleaks
           sudo install /tmp/gitleaks /usr/local/bin/gitleaks
           gitleaks detect --source . --redact --verbose --exit-code 1
 
@@ -119,7 +121,7 @@ jobs:
             jinguan:ci
           healthy=0
           for _ in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:8090/actuator/health | grep -q '"status":"UP"'; then
+            if grep -q '"status":"UP"' < <(curl -fsS http://127.0.0.1:8090/actuator/health); then
               healthy=1
               break
             fi
@@ -134,11 +136,13 @@ jobs:
       - name: trivy image sbom and scan
         run: |
           VERSION=0.76.2
+          ASSET="trivy_${VERSION}_Linux-64bit.tar.gz"
           BASE="https://github.com/aquasecurity/trivy/releases/download/v${VERSION}"
-          curl -sSfL "${BASE}/trivy_${VERSION}_Linux-64bit.tar.gz" -o /tmp/trivy.tar.gz
+          # 产物须按官方资产名落盘：checksums 按该名字登记，改名后校验会找不到文件。
+          curl -sSfL "${BASE}/${ASSET}" -o "/tmp/${ASSET}"
           curl -sSfL "${BASE}/trivy_${VERSION}_checksums.txt" -o /tmp/trivy_checksums.txt
-          (cd /tmp && grep " trivy_${VERSION}_Linux-64bit.tar.gz\$" trivy_checksums.txt | sha256sum --check)
-          tar -xzf /tmp/trivy.tar.gz -C /tmp trivy
+          (cd /tmp && sha256sum --check <(grep "  ${ASSET}\$" trivy_checksums.txt))
+          tar -xzf "/tmp/${ASSET}" -C /tmp trivy
           # 镜像 SBOM 覆盖基础镜像 OS 包,与应用侧 SBOM 互补。
           /tmp/trivy image --format cyclonedx --output trivy-image.cdx.json jinguan:ci
           # 无上游修复的漏洞不阻塞构建,避免基础镜像已知问题长期红灯;
