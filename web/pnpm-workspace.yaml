@@ -7,3 +7,6 @@ minimumReleaseAgeExclude:
   - "@tanstack/react-query@5.104.4"
   - "@vitest/mocker@5.1.1"
   - "@vitest/spy@5.1.1"
+overrides:
+  cross-spawn@>=7.0.0 <7.1.1: ^7.1.1
+  minimatch@>=11.0.6 <=11.0.9: ^11.0.10

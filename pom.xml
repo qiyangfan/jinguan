@@ -47,6 +47,14 @@
         <type>pom</type>
         <scope>import</scope>
       </dependency>
+      <!-- testcontainers 1.x 传递引入的 commons-compress 1.24.0 有已知漏洞
+           （GHSA-4265-ccf5-phj5、GHSA-4g9r-vxhx-9pgx）；对齐 testcontainers 2.x 所用的已修复版本，
+           升级到 2.x 后可删。 -->
+      <dependency>
+        <groupId>org.apache.commons</groupId>
+        <artifactId>commons-compress</artifactId>
+        <version>1.28.0</version>
+      </dependency>
     </dependencies>
   </dependencyManagement>
 
