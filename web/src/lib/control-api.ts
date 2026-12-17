@@ -1,6 +1,6 @@
 /* 控制面 API：租户/套餐/策略/目录/服务/命令/saga/审计/告警;JsonNode 端点用宽松体发送。 */
 
-import { client, getAccessToken, refreshSession, unwrap } from "./api";
+import { clearAccessToken, client, getAccessToken, refreshSession, unwrap } from "./api";
 
 export interface MemberView {
   subject: string;
@@ -503,8 +503,13 @@ async function download(path: string, filename: string): Promise<void> {
       headers: getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {},
     });
   let response = await attempt();
-  if (response.status === 401 && (await refreshSession())) {
-    response = await attempt();
+  if (response.status === 401) {
+    if (await refreshSession()) {
+      response = await attempt();
+    }
+    if (response.status === 401) {
+      clearAccessToken();
+    }
   }
   if (!response.ok) {
     throw new Error(`下载失败(HTTP ${response.status})`);

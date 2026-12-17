@@ -31,6 +31,10 @@ function lastRequest(): Request {
   return req;
 }
 
+function pathOf(input: RequestInfo | URL): string {
+  return new URL(input instanceof Request ? input.url : String(input), "http://localhost").pathname;
+}
+
 describe("控制面 API 路径", () => {
   it("租户读写走 /admin/tenants", async () => {
     const m = await api();
@@ -172,5 +176,29 @@ describe("控制面 API 路径", () => {
     const raw = fetchMock.mock.calls.at(-1)?.[0];
     const target = raw instanceof Request ? raw.url : typeof raw === "string" ? raw : "http://x";
     expect(new URL(target, "http://localhost").searchParams.get("actor")).toBe("a");
+  });
+
+  it("下载续期失败或重放仍 401 时清除过期会话", async () => {
+    const m = await api();
+    const session = await import("./api");
+    session.setAccessToken("expired");
+    fetchMock.mockImplementation(() => jsonResponse(401, {}));
+
+    await expect(m.downloadProjection("kongming")).rejects.toThrow("下载失败(HTTP 401)");
+    expect(session.getAccessToken()).toBeNull();
+
+    fetchMock.mockReset();
+    fetchMock.mockImplementation((input) =>
+      jsonResponse(pathOf(input) === "/auth/refresh" ? 200 : 401, { token: "refreshed" }),
+    );
+    session.setAccessToken("expired-again");
+
+    await expect(m.downloadProjection("kongming")).rejects.toThrow("下载失败(HTTP 401)");
+    expect(
+      fetchMock.mock.calls.filter(([input]) => {
+        return pathOf(input).endsWith("/projection/export");
+      }),
+    ).toHaveLength(2);
+    expect(session.getAccessToken()).toBeNull();
   });
 });

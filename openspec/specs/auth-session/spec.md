@@ -107,6 +107,22 @@ ADMIN 端点必须 (MUST) 经 URL 层(`/admin/**`)+ 方法层 `@PreAuthorize` �
 - **WHEN** 均在宽限窗口内
 - **THEN** 两请求成功且返回同一后继会话
 
+### Requirement: 浏览器会话续期单飞
+
+同一浏览器运行时内，由启动恢复、受保护 API 重放或文件下载触发的并发续期 MUST 共用一个 refresh 请求，并将同一续期结果提供给所有等待者。
+
+#### Scenario: API 与下载同时触发续期
+
+- **GIVEN** 受保护 API 与文件下载同时收到 401
+- **WHEN** 两者都尝试续期会话
+- **THEN** 浏览器只发送一次 `/auth/refresh`，并使用同一新 access token 分别重试原请求
+
+#### Scenario: 多个入口共用续期失败
+
+- **GIVEN** 多个入口正在等待同一 refresh 请求
+- **WHEN** refresh 请求失败
+- **THEN** 所有等待者收到失败结果，原受保护请求不进入无限重试
+
 ### Requirement: 登录入口限流
 
 `/auth/oidc/start`、`/auth/oidc/callback` 与 `/auth/break-glass` 必须 (MUST) 经 per-IP 固定窗口限流;超限返回 429;IP 解析仅在显式可信反代时采信 X-Forwarded-For。

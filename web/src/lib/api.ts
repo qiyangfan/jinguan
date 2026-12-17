@@ -38,7 +38,7 @@ export function clearAccessToken(): void {
   if (had) sessionClearedListeners.forEach((cb) => cb());
 }
 
-export async function refreshSession(): Promise<boolean> {
+async function requestRefreshSession(): Promise<boolean> {
   try {
     const resp = await fetch("/auth/refresh", { method: "POST" });
     if (!resp.ok) return false;
@@ -51,9 +51,9 @@ export async function refreshSession(): Promise<boolean> {
   }
 }
 
-/** 并发请求共用同一次续期。 */
-function refreshOnce(): Promise<boolean> {
-  refreshing ??= refreshSession().finally(() => {
+/** 同一页面的所有会话入口共用进行中的续期。 */
+export function refreshSession(): Promise<boolean> {
+  refreshing ??= requestRefreshSession().finally(() => {
     refreshing = null;
   });
   return refreshing;
@@ -71,7 +71,7 @@ const sessionMiddleware: Middleware = {
     const path = new URL(request.url, "http://localhost").pathname;
     if (path.startsWith("/auth/")) return; // 认证端点不触发续期。
 
-    const ok = await refreshOnce();
+    const ok = await refreshSession();
     if (!ok) {
       clearAccessToken();
       return; // 保留 401，由 unwrap 转译错误。
