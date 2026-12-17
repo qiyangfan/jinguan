@@ -22,3 +22,4 @@
 - [x] 4.2 web typecheck/lint/format/test（42）/build/e2e/size/dup 全绿
 - [x] 4.3 actionlint 通过
 - [ ] 4.4 推送后 CI 实跑（外部账单/授权）
+      阻塞(2026-12-17):仓库 CI 仅在推送 main 或创建 Pull Request 时运行；当前分支没有 PR。需获准创建 PR 或由有权限者触发工作流。
