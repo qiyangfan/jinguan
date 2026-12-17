@@ -7,6 +7,7 @@ import com.longzhong.jinguan.IngestTestSupport;
 import com.longzhong.jinguan.common.IdempotencyConflictException;
 import com.longzhong.jinguan.user.PrincipalEntity;
 import com.longzhong.jinguan.user.PrincipalRepository;
+import com.longzhong.jinguan.wallet.LedgerEntryRepository;
 import com.longzhong.jinguan.wallet.WalletService;
 import java.util.List;
 import org.junit.jupiter.api.Assertions;
@@ -33,6 +34,7 @@ class UsageFactsAttributionTest {
   private static final String MODEL = "deepseek-chat";
   private static final String CURRENCY = "CNY";
   private static final String KEY_F2 = "mk-f2";
+  private static final String FACT_1 = "fact-1";
   private static final String FACT_3 = "fact-3";
   private static final String FACT_6 = "fact-6";
 
@@ -43,6 +45,7 @@ class UsageFactsAttributionTest {
   @Autowired ApiKeyBindingRepository bindings;
   @Autowired PrincipalRepository users;
   @Autowired WalletService wallet;
+  @Autowired LedgerEntryRepository ledger;
 
   private String newUser(String username) {
     return users.save(PrincipalEntity.jit("sub-" + username, username)).getSubject();
@@ -79,17 +82,34 @@ class UsageFactsAttributionTest {
     bindings.save(new ApiKeyBindingEntity("mk-f1", subject));
     wallet.credit(subject, 1_000, WalletService.REASON_MANUAL_TOPUP, "facts-seed-1", null, null);
 
-    var first = ingest.accept(List.of(row("fact-1", "mk-f1", 100)));
-    assertEquals(1, first.accepted(), "首笔应接收");
+    ingest.accept(List.of(row(FACT_1, "mk-f1", 100)));
 
     // 同 ID 不同费用返回冲突，且不改变原事实。
     Assertions.assertThrows(
         IdempotencyConflictException.class,
-        () -> ingest.accept(List.of(row("fact-1", "mk-f1", 200))));
-    var stored = usageRecords.findByUsageId("fact-1").orElseThrow();
+        () -> ingest.accept(List.of(row(FACT_1, "mk-f1", 200))));
+    var stored = usageRecords.findByUsageId(FACT_1).orElseThrow();
     assertEquals(100, stored.getCostCredits(), "旧计费事实不可改写");
     assertEquals(UsageRecordService.OUTCOME_ACCEPTED, stored.getFinalOutcome(), "终态保持 accepted");
     assertEquals(900, wallet.balance(subject), "冲突不产生第二笔扣款");
+    UsageLedgerAssertions.assertUsageEntry(
+        ledger, FACT_1, subject, 100, "用量 deepseek/deepseek-chat");
+  }
+
+  @Test
+  void sameFactRedeliveryUsesOneLedgerEntry() {
+    String subject = newUser("facts-replay");
+    bindings.save(new ApiKeyBindingEntity("mk-replay", subject));
+    wallet.credit(
+        subject, 1_000, WalletService.REASON_MANUAL_TOPUP, "facts-replay-seed", null, null);
+
+    var first = ingest.accept(List.of(row("fact-replay", "mk-replay", 100)));
+    var replay = ingest.accept(List.of(row("fact-replay", "mk-replay", 100)));
+
+    assertEquals(1, first.accepted(), "首次接收完成扣款");
+    assertEquals(1, replay.replayed(), "同一事实重投按幂等重放");
+    assertEquals(900, wallet.balance(subject), "幂等重放不得再次扣款");
+    assertEquals(1, ledger.findByRefId("usage:fact-replay").stream().count(), "同一用量重投只保留一笔账本分录");
   }
 
   @Test

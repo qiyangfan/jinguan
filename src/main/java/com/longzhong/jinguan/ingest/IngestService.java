@@ -3,7 +3,6 @@ package com.longzhong.jinguan.ingest;
 import com.longzhong.jinguan.common.CommittedMetrics;
 import com.longzhong.jinguan.common.InsufficientFundsException;
 import com.longzhong.jinguan.common.MetricNames;
-import com.longzhong.jinguan.wallet.WalletService;
 import java.util.List;
 import org.springframework.stereotype.Service;
 
@@ -12,17 +11,17 @@ import org.springframework.stereotype.Service;
 public class IngestService {
 
   private final ApiKeyBindingRepository bindings;
-  private final WalletService wallet;
+  private final UsageSettlementService settlements;
   private final UsageRecordService usageRecords;
   private final CommittedMetrics metrics;
 
   public IngestService(
       ApiKeyBindingRepository bindings,
-      WalletService wallet,
+      UsageSettlementService settlements,
       UsageRecordService usageRecords,
       CommittedMetrics metrics) {
     this.bindings = bindings;
-    this.wallet = wallet;
+    this.settlements = settlements;
     this.usageRecords = usageRecords;
     this.metrics = metrics;
   }
@@ -35,11 +34,6 @@ public class IngestService {
       int skippedUnbound,
       int skippedFree,
       int skippedInsufficient) {}
-
-  /** 用量行对应的账本幂等键。 */
-  public static String usageRefId(String usageId) {
-    return "usage:" + usageId;
-  }
 
   /** 每行独立提交；欠费行保留待结算，存储故障或事实冲突返回非 2xx。 */
   public IngestResult accept(List<IngestUsageRow> rows) {
@@ -70,13 +64,11 @@ public class IngestService {
       }
       try {
         var result =
-            wallet.debit(
+            settlements.debitUsage(
                 pinnedUser,
                 row.CostCredits(),
-                WalletService.REASON_USAGE,
-                usageRefId(row.ID()),
-                "用量 " + row.Provider() + "/" + row.ModelAlias(),
-                null);
+                row.ID(),
+                "用量 " + row.Provider() + "/" + row.ModelAlias());
         if (result.replayed()) {
           replayed++;
           usageRecords.applySettlementOutcome(row.ID(), UsageRecordService.OUTCOME_REPLAYED);
