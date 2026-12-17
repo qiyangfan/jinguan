@@ -3,11 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 
+import { DataList, type DataListColumn } from "@/components/data-list";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorAlert } from "@/components/error-alert";
 import { FormGrid } from "@/components/form-grid";
 import { FormRow } from "@/components/form-row";
-import { MobileCard } from "@/components/mobile-card";
 import { PageHeader } from "@/components/page-header";
 import { Pagination } from "@/components/pagination";
 import { StatusBadge, type StatusMeta } from "@/components/status-badge";
@@ -15,21 +15,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { errorDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth-store";
 import { formatDateTime, formatNumber } from "@/lib/datetime";
 import { credits2yuan, yuan2credits } from "@/lib/money";
-import { fetchUsage } from "@/lib/usage-api";
+import { fetchUsage, type UsageRecord } from "@/lib/usage-api";
 import { cn } from "@/lib/utils";
-import { adminCredit, fetchBalance, fetchEntries } from "@/lib/wallet-api";
+import { adminCredit, fetchBalance, fetchEntries, type LedgerEntryOut } from "@/lib/wallet-api";
 
 const REASON_LABEL: Record<string, string> = {
   MANUAL_TOPUP: "手工入账",
@@ -50,6 +42,111 @@ const OUTCOME_META: StatusMeta = {
 
 /* API 不返回总数；满页时按可能还有下一页处理。 */
 const PAGE_SIZE = 50;
+
+const ENTRY_COLUMNS: DataListColumn<LedgerEntryOut>[] = [
+  {
+    key: "id",
+    header: "流水号",
+    cardPriority: 3,
+    render: (entry) => (
+      <span className="block max-w-28 truncate font-mono text-2xs" title={String(entry.id)}>
+        {entry.id}
+      </span>
+    ),
+  },
+  {
+    key: "amountCredits",
+    header: "变动(元)",
+    numeric: true,
+    cardPriority: 2,
+    render: (entry) => (
+      <span
+        className={cn(
+          "font-medium",
+          entry.amountCredits.startsWith("-") ? "text-destructive" : "text-success",
+        )}
+      >
+        {entry.amountCredits.startsWith("-") ? "" : "+"}
+        {credits2yuan(entry.amountCredits)}
+      </span>
+    ),
+  },
+  {
+    key: "reason",
+    header: "类型",
+    cardPriority: 1,
+    render: (entry) => REASON_LABEL[entry.reason] ?? entry.reason,
+  },
+  {
+    key: "refId",
+    header: "参考号",
+    cardPriority: 4,
+    render: (entry) => (
+      <span className="block max-w-40 truncate font-mono text-2xs" title={entry.refId}>
+        {entry.refId}
+      </span>
+    ),
+  },
+  {
+    key: "note",
+    header: "备注",
+    cardPriority: 5,
+    render: (entry) => entry.note ?? "—",
+  },
+  {
+    key: "createdAt",
+    header: "时间",
+    cardPriority: 6,
+    render: (entry) => formatDateTime(entry.createdAt),
+  },
+];
+
+const USAGE_COLUMNS: DataListColumn<UsageRecord>[] = [
+  {
+    key: "modelAlias",
+    header: "模型",
+    cardPriority: 1,
+    render: (usage) => (
+      <span className="font-mono text-2xs" title={usage.modelAlias ?? usage.upstreamModel ?? "-"}>
+        {usage.modelAlias ?? usage.upstreamModel ?? "-"}
+      </span>
+    ),
+  },
+  {
+    key: "promptTokens",
+    header: "Tokens(输入/输出)",
+    numeric: true,
+    cardPriority: 2,
+    render: (usage) =>
+      `${formatNumber(usage.promptTokens)} / ${formatNumber(usage.completionTokens)}`,
+  },
+  {
+    key: "visionTokens",
+    header: "视觉 Tokens",
+    numeric: true,
+    cardPriority: 3,
+    render: (usage) => formatNumber(usage.visionTokens),
+  },
+  {
+    key: "costCredits",
+    header: "费用(元)",
+    numeric: true,
+    cardPriority: 4,
+    render: (usage) => `¥${credits2yuan(usage.costCredits)}`,
+  },
+  {
+    key: "finalOutcome",
+    header: "结果",
+    cardPriority: 5,
+    render: (usage) => <StatusBadge meta={OUTCOME_META} value={usage.finalOutcome} />,
+  },
+  {
+    key: "lastAttemptAt",
+    header: "时间",
+    cardPriority: 6,
+    render: (usage) => formatDateTime(usage.lastAttemptAt),
+  },
+];
 
 export default function WalletPage() {
   const { user } = useAuth();
@@ -193,98 +290,14 @@ export default function WalletPage() {
             </div>
           ) : (
             <>
-              {/* 移动端列表 */}
-              <div className="space-y-2 md:hidden">
-                {items.map((entry) => (
-                  <MobileCard
-                    key={entry.id}
-                    headline={REASON_LABEL[entry.reason] ?? entry.reason}
-                    headlineClassName="truncate"
-                    headlineEnd={
-                      <span
-                        className={cn(
-                          "font-medium tabular-nums",
-                          entry.amountCredits.startsWith("-") ? "text-destructive" : "text-success",
-                        )}
-                      >
-                        {entry.amountCredits.startsWith("-") ? "" : "+"}
-                        {credits2yuan(entry.amountCredits)}
-                      </span>
-                    }
-                    rows={[
-                      {
-                        label: "流水号",
-                        value: <span title={String(entry.id)}>{entry.id}</span>,
-                        valueClassName: "font-mono text-2xs",
-                      },
-                      {
-                        label: "参考号",
-                        value: <span title={entry.refId}>{entry.refId}</span>,
-                        valueClassName: "font-mono text-2xs",
-                      },
-                      {
-                        label: "备注",
-                        /* 长备注换行显示。 */
-                        value: entry.note ?? "—",
-                        valueClassName: "whitespace-normal break-words",
-                      },
-                      { label: "时间", value: formatDateTime(entry.createdAt) },
-                    ]}
-                  />
-                ))}
-                {items.length === 0 && <EmptyState>暂无流水</EmptyState>}
-              </div>
-
-              {/* 桌面表格 */}
-              <div className="hidden md:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>流水号</TableHead>
-                      <TableHead className="text-right">变动(元)</TableHead>
-                      <TableHead>类型</TableHead>
-                      <TableHead>参考号</TableHead>
-                      <TableHead>备注</TableHead>
-                      <TableHead>时间</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {items.map((entry) => (
-                      <TableRow key={entry.id}>
-                        <TableCell>
-                          {/* 流水号截断展示，title 保留完整值以便对账。 */}
-                          <span className="block max-w-28 truncate" title={String(entry.id)}>
-                            {entry.id}
-                          </span>
-                        </TableCell>
-                        <TableCell
-                          className={cn(
-                            "text-right tabular-nums",
-                            entry.amountCredits.startsWith("-")
-                              ? "text-destructive"
-                              : "text-success",
-                          )}
-                        >
-                          {entry.amountCredits.startsWith("-") ? "" : "+"}
-                          {credits2yuan(entry.amountCredits)}
-                        </TableCell>
-                        <TableCell>{REASON_LABEL[entry.reason] ?? entry.reason}</TableCell>
-                        <TableCell>
-                          <span
-                            className="block max-w-40 truncate font-mono text-2xs"
-                            title={entry.refId}
-                          >
-                            {entry.refId}
-                          </span>
-                        </TableCell>
-                        <TableCell>{entry.note ?? ""}</TableCell>
-                        <TableCell>{formatDateTime(entry.createdAt)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-                {items.length === 0 && <EmptyState>暂无流水</EmptyState>}
-              </div>
+              <DataList
+                columns={ENTRY_COLUMNS}
+                rows={items}
+                rowKey={(entry) => entry.id}
+                isEmpty={items.length === 0}
+                emptyText="暂无流水"
+                tableClassName="min-w-[1000px]"
+              />
               <Pagination
                 className="mt-3"
                 page={page + 1}
@@ -315,81 +328,12 @@ export default function WalletPage() {
             <EmptyState>暂无用量</EmptyState>
           ) : (
             <>
-              {/* 移动端列表 */}
-              <div className="space-y-2 md:hidden">
-                {usageItems.map((u) => (
-                  <MobileCard
-                    key={u.usageId}
-                    headline={
-                      /* 截断模型名，title 保留完整值。 */
-                      <span title={u.modelAlias ?? u.upstreamModel ?? "-"}>
-                        {u.modelAlias ?? u.upstreamModel ?? "-"}
-                      </span>
-                    }
-                    headlineClassName="truncate font-mono"
-                    headlineEnd={
-                      <span className="font-medium tabular-nums">
-                        ¥{credits2yuan(u.costCredits)}
-                      </span>
-                    }
-                    rows={[
-                      {
-                        label: "Tokens(入/出)",
-                        value: `${formatNumber(u.promptTokens)} / ${formatNumber(u.completionTokens)}`,
-                        valueClassName: "tabular-nums",
-                      },
-                      {
-                        label: "视觉 Tokens",
-                        value: formatNumber(u.visionTokens),
-                        valueClassName: "tabular-nums",
-                      },
-                      {
-                        label: "结果",
-                        value: <StatusBadge meta={OUTCOME_META} value={u.finalOutcome} />,
-                      },
-                      { label: "时间", value: formatDateTime(u.lastAttemptAt) },
-                    ]}
-                  />
-                ))}
-              </div>
-
-              {/* 桌面表格 */}
-              <div className="hidden md:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>模型</TableHead>
-                      <TableHead>Tokens(输入/输出)</TableHead>
-                      <TableHead className="text-right">视觉 Tokens</TableHead>
-                      <TableHead className="text-right">费用(元)</TableHead>
-                      <TableHead>结果</TableHead>
-                      <TableHead>时间</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {usageItems.map((u) => (
-                      <TableRow key={u.usageId}>
-                        <TableCell className="font-mono text-2xs">
-                          {u.modelAlias ?? u.upstreamModel ?? "-"}
-                        </TableCell>
-                        <TableCell className="tabular-nums">
-                          {formatNumber(u.promptTokens)} / {formatNumber(u.completionTokens)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {formatNumber(u.visionTokens)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          ¥{credits2yuan(u.costCredits)}
-                        </TableCell>
-                        <TableCell>
-                          <StatusBadge meta={OUTCOME_META} value={u.finalOutcome} />
-                        </TableCell>
-                        <TableCell>{formatDateTime(u.lastAttemptAt)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+              <DataList
+                columns={USAGE_COLUMNS}
+                rows={usageItems}
+                rowKey={(usage) => usage.usageId}
+                tableClassName="min-w-[1000px]"
+              />
               <Pagination
                 className="mt-3"
                 page={usagePage + 1}

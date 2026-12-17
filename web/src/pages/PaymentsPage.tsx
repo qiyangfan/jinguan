@@ -3,29 +3,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 
+import { DataList, type DataListAction, type DataListColumn } from "@/components/data-list";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorAlert } from "@/components/error-alert";
 import { FormGrid } from "@/components/form-grid";
 import { FormRow } from "@/components/form-row";
-import { MobileCard } from "@/components/mobile-card";
 import { PageHeader } from "@/components/page-header";
 import { Pagination } from "@/components/pagination";
 import { StatusBadge, type StatusMeta } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { errorDetail } from "@/lib/api";
 import { formatDateTime } from "@/lib/datetime";
 import { credits2yuan, yuan2credits } from "@/lib/money";
-import { createOrder, listOrders, mockPay } from "@/lib/payment-api";
+import { createOrder, listOrders, mockPay, type PaymentOrderSummary } from "@/lib/payment-api";
 
 /* 未知状态由 StatusBadge 显示原值。 */
 const STATUS_META: StatusMeta = {
@@ -35,6 +27,45 @@ const STATUS_META: StatusMeta = {
 };
 
 const PAGE_SIZE = 50;
+
+const ORDER_COLUMNS: DataListColumn<PaymentOrderSummary>[] = [
+  {
+    key: "orderId",
+    header: "订单号",
+    cardPriority: 1,
+    render: (order) => (
+      <span className="block max-w-40 truncate font-mono text-2xs" title={order.orderId}>
+        {order.orderId}
+      </span>
+    ),
+  },
+  {
+    key: "amountCredits",
+    header: "金额(元)",
+    numeric: true,
+    cardPriority: 2,
+    render: (order) => <span className="font-medium">¥{credits2yuan(order.amountCredits)}</span>,
+  },
+  {
+    key: "status",
+    header: "状态",
+    cardPriority: 3,
+    render: (order) => <StatusBadge meta={STATUS_META} value={order.status} />,
+  },
+  {
+    key: "createdAt",
+    header: "创建时间",
+    cardPriority: 4,
+    render: (order) => formatDateTime(order.createdAt),
+  },
+  {
+    key: "expiresAt",
+    header: "过期 / 支付时间",
+    cardPriority: 5,
+    cardHeader: (order) => (order.status === "PAID" ? "支付时间" : "关单截止"),
+    render: (order) => formatDateTime(order.status === "PAID" ? order.paidAt : order.expiresAt),
+  },
+];
 
 export default function PaymentsPage() {
   const queryClient = useQueryClient();
@@ -52,6 +83,14 @@ export default function PaymentsPage() {
       void queryClient.invalidateQueries({ queryKey: ["payments", "orders"] });
     },
   });
+  const orderActions: DataListAction<PaymentOrderSummary>[] = [
+    {
+      label: () => (pay.isPending ? "…" : "模拟支付"),
+      onSelect: (order) => pay.mutate(order.orderId),
+      isVisible: (order) => order.status === "CREATED",
+      isDisabled: () => pay.isPending,
+    },
+  ];
 
   function handleCreated() {
     // 新订单排在第一页。
@@ -88,101 +127,13 @@ export default function PaymentsPage() {
             <p className="text-sm text-muted-foreground">加载中…</p>
           ) : orders.data && orders.data.length > 0 ? (
             <>
-              {/* 移动端列表 */}
-              <div className="space-y-2 md:hidden">
-                {orders.data.map((o) => (
-                  <MobileCard
-                    key={o.orderId}
-                    headline={
-                      <span className="font-mono text-2xs" title={o.orderId}>
-                        {o.orderId}
-                      </span>
-                    }
-                    headlineClassName="truncate"
-                    headlineEnd={
-                      <span className="font-medium tabular-nums">
-                        ¥{credits2yuan(o.amountCredits)}
-                      </span>
-                    }
-                    rows={[
-                      {
-                        label: "状态",
-                        value: <StatusBadge meta={STATUS_META} value={o.status} />,
-                      },
-                      { label: "创建时间", value: formatDateTime(o.createdAt) },
-                      {
-                        /* 未支付订单显示截止时间，已支付订单显示支付时间。 */
-                        label: o.status === "PAID" ? "支付时间" : "关单截止",
-                        value: formatDateTime(o.status === "PAID" ? o.paidAt : o.expiresAt),
-                      },
-                    ]}
-                    footer={
-                      o.status === "CREATED" ? (
-                        <Button
-                          className="h-11 flex-1"
-                          disabled={pay.isPending}
-                          onClick={() => pay.mutate(o.orderId)}
-                        >
-                          {pay.isPending ? "…" : "模拟支付"}
-                        </Button>
-                      ) : undefined
-                    }
-                  />
-                ))}
-              </div>
-
-              {/* 桌面表格 */}
-              <div className="hidden md:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>订单号</TableHead>
-                      <TableHead className="text-right">金额(元)</TableHead>
-                      <TableHead>状态</TableHead>
-                      <TableHead>创建时间</TableHead>
-                      <TableHead>过期 / 支付时间</TableHead>
-                      <TableHead>操作</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {orders.data.map((o) => (
-                      <TableRow key={o.orderId}>
-                        <TableCell>
-                          {/* 截断单号，title 保留完整值。 */}
-                          <span
-                            className="block max-w-40 truncate font-mono text-2xs"
-                            title={o.orderId}
-                          >
-                            {o.orderId}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          ¥{credits2yuan(o.amountCredits)}
-                        </TableCell>
-                        <TableCell>
-                          <StatusBadge meta={STATUS_META} value={o.status} />
-                        </TableCell>
-                        <TableCell>{formatDateTime(o.createdAt)}</TableCell>
-                        <TableCell>
-                          {/* 未支付订单显示截止时间，已支付订单显示支付时间。 */}
-                          {formatDateTime(o.status === "PAID" ? o.paidAt : o.expiresAt)}
-                        </TableCell>
-                        <TableCell className="space-x-2">
-                          {o.status === "CREATED" && (
-                            <Button
-                              size="sm"
-                              disabled={pay.isPending}
-                              onClick={() => pay.mutate(o.orderId)}
-                            >
-                              {pay.isPending ? "…" : "模拟支付"}
-                            </Button>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+              <DataList
+                columns={ORDER_COLUMNS}
+                rows={orders.data}
+                rowKey={(order) => order.orderId}
+                actions={orderActions}
+                tableClassName="min-w-[1000px]"
+              />
               <Pagination
                 className="mt-3"
                 page={page + 1}
