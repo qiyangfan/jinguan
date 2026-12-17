@@ -1,0 +1,2 @@
+# Synthetic value for the required secrets-check negative test.
+api_key = "a9V4q2L8m6X1p7R3t5N0c4W9b2K6s8D1"
