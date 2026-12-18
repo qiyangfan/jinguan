@@ -27,7 +27,9 @@ public class SpaWebConfig implements WebMvcConfigurer {
                   return requested;
                 }
                 // 仅回退无扩展名的页面路径。
-                if (resourcePath.contains(".") || resourcePath.startsWith("api/")) {
+                if (resourcePath.contains(".")
+                    || resourcePath.startsWith("api/")
+                    || resourcePath.startsWith("control/v1/")) {
                   return null;
                 }
                 // 测试环境缺少前端产物时返回 404。

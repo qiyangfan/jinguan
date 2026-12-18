@@ -40,26 +40,6 @@ public class CommittedMetrics {
     for (String event : MetricNames.PAYMENT_ORDER_EVENTS) {
       registry.counter(MetricNames.PAYMENT_ORDERS, MetricNames.TAG_EVENT, event);
     }
-    registry.counter(
-        MetricNames.CONTROL_PULL,
-        MetricNames.TAG_PIPE,
-        MetricNames.PIPE_PRICING,
-        MetricNames.TAG_OUTCOME,
-        MetricNames.OUTCOME_FULL);
-    registry.counter(
-        MetricNames.CONTROL_PULL,
-        MetricNames.TAG_PIPE,
-        MetricNames.PIPE_KEY_REVOCATIONS,
-        MetricNames.TAG_OUTCOME,
-        MetricNames.OUTCOME_FULL);
-    for (String outcome : MetricNames.CONTROL_PULL_OUTCOMES) {
-      registry.counter(
-          MetricNames.CONTROL_PULL,
-          MetricNames.TAG_PIPE,
-          MetricNames.PIPE_TOPOLOGY,
-          MetricNames.TAG_OUTCOME,
-          outcome);
-    }
   }
 
   /** 立即计数，不等待事务提交。 */

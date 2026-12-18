@@ -119,9 +119,10 @@ jinguan:
     step-timeout-seconds: ${JINGUAN_SAGA_STEP_TIMEOUT_SECONDS:600}
     retention-days: ${JINGUAN_SAGA_RETENTION_DAYS:90}
   control:
-    # 控制面抗滥用:per-service/tenant/IP 固定窗口限流与请求体上限。
+    # 控制面抗滥用:per-service/tenant/IP 速率与并发限制、请求体上限。
     rate-limit:
       per-minute: ${JINGUAN_CONTROL_RATE_LIMIT:600}
+      max-concurrent: ${JINGUAN_CONTROL_RATE_LIMIT_MAX_CONCURRENT:200}
       trusted-proxy: ${JINGUAN_TRUSTED_PROXY:false}
     max-request-bytes: ${JINGUAN_CONTROL_MAX_REQUEST_BYTES:1048576}
   services:

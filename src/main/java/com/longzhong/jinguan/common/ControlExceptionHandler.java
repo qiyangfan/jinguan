@@ -2,6 +2,7 @@ package com.longzhong.jinguan.common;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -25,7 +26,9 @@ public class ControlExceptionHandler {
   }
 
   @ExceptionHandler(UpstreamTimeoutException.class)
-  public ProblemDetail upstreamTimeout(UpstreamTimeoutException e) {
-    return ProblemDetail.forStatusAndDetail(HttpStatus.GATEWAY_TIMEOUT, e.getMessage());
+  public ResponseEntity<ProblemDetail> upstreamTimeout(UpstreamTimeoutException e) {
+    ProblemDetail body =
+        ProblemDetail.forStatusAndDetail(HttpStatus.GATEWAY_TIMEOUT, e.getMessage());
+    return ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT).header("Retry-After", "60").body(body);
   }
 }

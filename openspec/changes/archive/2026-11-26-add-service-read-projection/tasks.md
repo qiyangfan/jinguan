@@ -19,7 +19,7 @@
 - [x] 3.1 权限负向与跨租户用例。验证：未授权 401/403，跨租户 404/不可见。
 - [x] 3.2 审计断言。验证：普通列表不写审计；敏感详情/导出写审计；失败/拒绝可追责；无字段值。
 - [x] 3.3 契约与生成客户端。验证：OpenAPI/生成物无漂移；跨仓契约测试必跑（X-01）。
-- [ ] 3.4 Greenfield 重置：删除/禁用旧直连读路径。验证：无兼容/双轨，旧连接/旧端点不存在。
+- [x] 3.4 Greenfield 重置：删除/禁用旧直连读路径。验证(2026-12-17)：无兼容/双轨——木牛 `/service/v1/summary` 已删（仅 `/service/v1/read-projection`），锦官旧 `/control/v1/pricing|key-revocations|topology` 端点与旧 `control.pull` 指标已删；两仓生成物（openapi.json/api-types 生成文件）无旧路径，残留仅 Flyway 历史注释与负向测试；断言：匿名旧路径 401、带认证旧路径 404、新投影 200；`go test ./internal/serviceapi ./cmd/muniu`、锦官 `mvn -Popenapi verify`、木牛 `make check` 全部通过。
 
 ## Workflow follow-up
 
@@ -28,4 +28,4 @@
 
 ## 实施备注（2026-11-27）
 
-- 投影缓存/脱敏/stale/未知/静态地址/保留清理与无直连库门禁已验；3.4 跨仓契约消费待服务侧提供只读 API 后联调。
+- 投影缓存/脱敏/stale/未知/静态地址/保留清理与无直连库门禁已验；3.4 于 2026-12-17 收口（跨仓旧入口均已删除并经两仓门禁验证）。

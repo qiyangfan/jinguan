@@ -4,6 +4,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.longzhong.jinguan.topology.TopologyService;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -21,7 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 
-/** 验证拓扑下发契约、ETag 和管理端权限。 */
+/** 验证拓扑管理契约、ETag 和管理端权限。 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -38,7 +39,7 @@ class TopologyIngressIntegrationTest extends RefreshTestSupport {
 
   static final String AUTHORIZATION = "Authorization";
   static final String BEARER = "Bearer ";
-  static final String TOPOLOGY_PATH = "/control/v1/topology";
+  static final String TOPOLOGY_PATH = "/admin/topology";
   static final String PROVIDER_DEEPSEEK = "deepseek";
 
   /** 构造有效拓扑负载。 */
@@ -86,6 +87,7 @@ class TopologyIngressIntegrationTest extends RefreshTestSupport {
       """;
 
   @Autowired MockMvc mvc;
+  @Autowired TopologyService topologyService;
 
   String adminToken;
   String userToken;
@@ -115,23 +117,22 @@ class TopologyIngressIntegrationTest extends RefreshTestSupport {
 
   @Test
   @Order(2)
-  void emptyStateReturns200WithEmptyPayloadAndEtag() throws Exception {
-    MvcResult result =
-        mvc.perform(get(TOPOLOGY_PATH))
-            .andExpect(status().isOk())
-            .andExpect(MockMvcResultMatchers.jsonPath("$.providers").isEmpty())
-            .andExpect(MockMvcResultMatchers.jsonPath("$.model_routes").isEmpty())
-            .andExpect(MockMvcResultMatchers.jsonPath("$.models").isEmpty())
-            .andReturn();
-    Assertions.assertNotNull(result.getResponse().getHeader(HttpHeaders.ETAG), "空拓扑同样有确定 ETag");
+  void emptyStateReturns200WithEmptyPayload() throws Exception {
+    mvc.perform(get(TOPOLOGY_PATH).header(AUTHORIZATION, BEARER + adminToken))
+        .andExpect(status().isOk())
+        .andExpect(MockMvcResultMatchers.jsonPath("$.providers").isEmpty())
+        .andExpect(MockMvcResultMatchers.jsonPath("$.model_routes").isEmpty())
+        .andExpect(MockMvcResultMatchers.jsonPath("$.models").isEmpty())
+        .andReturn();
+    Assertions.assertNotNull(topologyService.currentEtag(), "空拓扑同样有确定 ETag");
   }
 
   @Test
   @Order(3)
-  void ingressIsAnonymousButAdminPutRequiresRole() throws Exception {
-    // 下发端点允许匿名读取。
+  void adminReadRequiresRoleButPutRequiresAdmin() throws Exception {
+    // 旧数据面入口已退役，管理读取只对登录态开放。
     MvcResult anonymous = mvc.perform(get(TOPOLOGY_PATH)).andReturn();
-    Assertions.assertEquals(200, anonymous.getResponse().getStatus(), "下发端点允许匿名读取");
+    Assertions.assertEquals(403, anonymous.getResponse().getStatus(), "匿名读取应 403");
     // 普通用户不能替换拓扑。
     MvcResult byUser = putTopology(userToken, VALID_PAYLOAD);
     Assertions.assertEquals(403, byUser.getResponse().getStatus(), "普通用户替换拓扑应 403");
@@ -154,49 +155,40 @@ class TopologyIngressIntegrationTest extends RefreshTestSupport {
     etagAfterPut = put.getResponse().getHeader(HttpHeaders.ETAG);
     Assertions.assertNotNull(etagAfterPut, "PUT 响应必须带 ETag");
 
-    MvcResult ingress =
-        mvc.perform(get(TOPOLOGY_PATH))
-            .andExpect(status().isOk())
-            .andExpect(
-                MockMvcResultMatchers.jsonPath("$.providers[0].name").value(PROVIDER_DEEPSEEK))
-            .andExpect(
-                MockMvcResultMatchers.jsonPath("$.providers[0].adapter").value(PROVIDER_DEEPSEEK))
-            .andExpect(
-                MockMvcResultMatchers.jsonPath("$.providers[0].base_url")
-                    .value("https://api.deepseek.com/v1"))
-            .andExpect(
-                MockMvcResultMatchers.jsonPath("$.providers[0].keys[0].env")
-                    .value("DEEPSEEK_API_KEY_1"))
-            // 非正 key 权重下发时归一为 1。
-            .andExpect(MockMvcResultMatchers.jsonPath("$.providers[0].keys[1].weight").value(1))
-            .andExpect(MockMvcResultMatchers.jsonPath("$.providers[0].weight").value(70))
-            .andExpect(
-                MockMvcResultMatchers.jsonPath("$.model_routes['deepseek-chat'][0].provider")
-                    .value(PROVIDER_DEEPSEEK))
-            .andExpect(
-                MockMvcResultMatchers.jsonPath("$.model_routes['deepseek-chat'][0].model")
-                    .value("deepseek-v4-flash"))
-            .andExpect(
-                MockMvcResultMatchers.jsonPath("$.models[0].provider").value(PROVIDER_DEEPSEEK))
-            .andExpect(
-                MockMvcResultMatchers.jsonPath("$.models[0].drop_params[0]").value("temperature"))
-            .andExpect(MockMvcResultMatchers.jsonPath("$.models[0].thinking_lock").value(true))
-            .andExpect(MockMvcResultMatchers.jsonPath("$.models[0].max_output_tokens").value(8192))
-            .andReturn();
-    // PUT 与下发使用同一 ETag。
-    Assertions.assertEquals(
-        etagAfterPut, ingress.getResponse().getHeader(HttpHeaders.ETAG), "PUT 与下发必须使用同一 ETag");
+    mvc.perform(get(TOPOLOGY_PATH).header(AUTHORIZATION, BEARER + adminToken))
+        .andExpect(status().isOk())
+        .andExpect(MockMvcResultMatchers.jsonPath("$.providers[0].name").value(PROVIDER_DEEPSEEK))
+        .andExpect(
+            MockMvcResultMatchers.jsonPath("$.providers[0].adapter").value(PROVIDER_DEEPSEEK))
+        .andExpect(
+            MockMvcResultMatchers.jsonPath("$.providers[0].base_url")
+                .value("https://api.deepseek.com/v1"))
+        .andExpect(
+            MockMvcResultMatchers.jsonPath("$.providers[0].keys[0].env")
+                .value("DEEPSEEK_API_KEY_1"))
+        // 非正 key 权重下发时归一为 1。
+        .andExpect(MockMvcResultMatchers.jsonPath("$.providers[0].keys[1].weight").value(1))
+        .andExpect(MockMvcResultMatchers.jsonPath("$.providers[0].weight").value(70))
+        .andExpect(
+            MockMvcResultMatchers.jsonPath("$.model_routes['deepseek-chat'][0].provider")
+                .value(PROVIDER_DEEPSEEK))
+        .andExpect(
+            MockMvcResultMatchers.jsonPath("$.model_routes['deepseek-chat'][0].model")
+                .value("deepseek-v4-flash"))
+        .andExpect(MockMvcResultMatchers.jsonPath("$.models[0].provider").value(PROVIDER_DEEPSEEK))
+        .andExpect(
+            MockMvcResultMatchers.jsonPath("$.models[0].drop_params[0]").value("temperature"))
+        .andExpect(MockMvcResultMatchers.jsonPath("$.models[0].thinking_lock").value(true))
+        .andExpect(MockMvcResultMatchers.jsonPath("$.models[0].max_output_tokens").value(8192))
+        .andReturn();
+    // PUT 与管理读取底层负载使用同一 ETag。
+    Assertions.assertEquals(etagAfterPut, topologyService.currentEtag(), "PUT 与当前拓扑必须使用同一 ETag");
   }
 
   @Test
   @Order(5)
-  void conditionalRequestHits304() throws Exception {
-    MvcResult notModified =
-        mvc.perform(get(TOPOLOGY_PATH).header(HttpHeaders.IF_NONE_MATCH, etagAfterPut))
-            .andExpect(status().isNotModified())
-            .andExpect(MockMvcResultMatchers.content().string(""))
-            .andReturn();
-    Assertions.assertEquals(304, notModified.getResponse().getStatus(), "命中 If-None-Match 应 304");
+  void unchangedContentKeepsEtag() {
+    Assertions.assertEquals(etagAfterPut, topologyService.currentEtag(), "内容未变时 ETag 保持不变");
   }
 
   @Test
@@ -205,9 +197,7 @@ class TopologyIngressIntegrationTest extends RefreshTestSupport {
     MvcResult result = putTopology(adminToken, VALID_PAYLOAD);
     Assertions.assertEquals(200, result.getResponse().getStatus(), "相同内容重放应 200");
     Assertions.assertEquals(
-        etagAfterPut,
-        result.getResponse().getHeader(HttpHeaders.ETAG),
-        "内容寻址 ETag:相同内容重放不变,muniu 拉取自然 304");
+        etagAfterPut, result.getResponse().getHeader(HttpHeaders.ETAG), "内容寻址 ETag:相同内容重放不变");
   }
 
   @Test
@@ -217,12 +207,7 @@ class TopologyIngressIntegrationTest extends RefreshTestSupport {
     Assertions.assertEquals(200, result.getResponse().getStatus(), "变更内容 PUT 应 200");
     etagOfGrown = result.getResponse().getHeader(HttpHeaders.ETAG);
     Assertions.assertNotEquals(etagAfterPut, etagOfGrown, "内容变更 ETag 必须轮换");
-    // 旧 ETag 返回完整负载。
-    mvc.perform(get(TOPOLOGY_PATH).header(HttpHeaders.IF_NONE_MATCH, etagAfterPut))
-        .andExpect(status().isOk());
-    // 新 ETag 命中 304。
-    mvc.perform(get(TOPOLOGY_PATH).header(HttpHeaders.IF_NONE_MATCH, etagOfGrown))
-        .andExpect(status().isNotModified());
+    Assertions.assertNotEquals(etagAfterPut, topologyService.currentEtag(), "新负载 ETag 已轮换");
   }
 
   @Test
@@ -231,7 +216,6 @@ class TopologyIngressIntegrationTest extends RefreshTestSupport {
     MvcResult rejected = putTopology(adminToken, DANGLING_PAYLOAD);
     Assertions.assertEquals(400, rejected.getResponse().getStatus(), "悬空引用必须 400");
     // 校验失败后原拓扑未变。
-    mvc.perform(get(TOPOLOGY_PATH).header(HttpHeaders.IF_NONE_MATCH, etagOfGrown))
-        .andExpect(status().isNotModified());
+    Assertions.assertEquals(etagOfGrown, topologyService.currentEtag(), "校验失败后原拓扑未变");
   }
 }

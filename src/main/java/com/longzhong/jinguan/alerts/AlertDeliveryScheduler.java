@@ -2,6 +2,7 @@ package com.longzhong.jinguan.alerts;
 
 import com.longzhong.jinguan.lease.LeaseService;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -73,26 +74,43 @@ public class AlertDeliveryScheduler {
           });
       return;
     }
-    try {
-      if (webhook.enabled()) {
+    List<String> failedChannels = new ArrayList<>(2);
+    if (webhook.enabled()) {
+      try {
         webhook.deliver(current);
+        markDelivered(current);
+        return;
+      } catch (Exception e) {
+        failedChannels.add("webhook");
       }
-      if (email.enabled()) {
-        email.deliver(current);
-      }
-      transaction.executeWithoutResult(
-          status -> {
-            current.markDelivered();
-            repository.save(current);
-          });
-    } catch (Exception e) {
-      log.warn("告警投递失败 id={} type={}: {}", current.getId(), current.getType(), e.getMessage());
-      String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-      transaction.executeWithoutResult(
-          status -> {
-            current.markAttemptFailed(message, properties.maxAttempts());
-            repository.save(current);
-          });
     }
+    if (email.enabled()) {
+      try {
+        email.deliver(current);
+        markDelivered(current);
+        return;
+      } catch (Exception e) {
+        failedChannels.add("email");
+      }
+    }
+    String failedChannelSummary = String.join(",", failedChannels);
+    log.warn(
+        "告警投递失败 id={} type={} channels={}",
+        current.getId(),
+        current.getType(),
+        failedChannelSummary);
+    transaction.executeWithoutResult(
+        status -> {
+          current.markAttemptFailed(failedChannelSummary, properties.maxAttempts());
+          repository.save(current);
+        });
+  }
+
+  private void markDelivered(AlertEventEntity event) {
+    transaction.executeWithoutResult(
+        status -> {
+          event.markDelivered();
+          repository.save(event);
+        });
   }
 }

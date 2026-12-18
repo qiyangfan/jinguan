@@ -3,10 +3,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { DataList, type DataListColumn } from "@/components/data-list";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorAlert } from "@/components/error-alert";
 import { FieldLabel } from "@/components/field-label";
-import { MobileCard } from "@/components/mobile-card";
 import { PageHeader } from "@/components/page-header";
 import { Pagination } from "@/components/pagination";
 import { Badge } from "@/components/ui/badge";
@@ -21,14 +21,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { errorDetail } from "@/lib/api";
 import { formatNumber } from "@/lib/datetime";
 import {
@@ -61,6 +53,55 @@ function toFilter(draft: FilterDraft): UsageAggregateFilter {
 function modelLabel(model: string): string {
   return model || "无模型";
 }
+
+const AGGREGATE_COLUMNS: DataListColumn<UsageAggregate>[] = [
+  {
+    key: "source",
+    header: "来源",
+    cardPriority: 2,
+    render: (row) => <Badge variant="secondary">{row.source}</Badge>,
+  },
+  {
+    key: "tenantKey",
+    header: "租户",
+    cardPriority: 3,
+    render: (row) => row.tenantKey || "—",
+  },
+  {
+    key: "subject",
+    header: "主体",
+    cardPriority: 4,
+    render: (row) => (
+      <span className="block max-w-32 truncate" title={row.subject}>
+        {row.subject || "—"}
+      </span>
+    ),
+  },
+  {
+    key: "model",
+    header: "模型",
+    cardPriority: 1,
+    render: (row) => <span className="font-mono text-2xs">{modelLabel(row.model)}</span>,
+  },
+  {
+    key: "metric",
+    header: "指标",
+    cardPriority: 5,
+    render: (row) => <span className="font-mono text-2xs">{row.metric}</span>,
+  },
+  {
+    key: "day",
+    header: "日期",
+    cardPriority: 6,
+  },
+  {
+    key: "quantity",
+    header: "数量",
+    numeric: true,
+    cardPriority: 7,
+    render: (row) => formatNumber(row.quantity),
+  },
+];
 
 export default function UsagePage() {
   const [draft, setDraft] = useState<FilterDraft>(EMPTY_DRAFT);
@@ -171,52 +212,12 @@ export default function UsagePage() {
             <EmptyState>暂无用量聚合</EmptyState>
           ) : (
             <>
-              {/* 移动端列表 */}
-              <div className="space-y-2 md:hidden">
-                {rows.map((row) => (
-                  <UsageMobileCard key={rowKey(row)} row={row} />
-                ))}
-              </div>
-
-              {/* 桌面表格 */}
-              <div className="hidden md:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>来源</TableHead>
-                      <TableHead>租户</TableHead>
-                      <TableHead>主体</TableHead>
-                      <TableHead>模型</TableHead>
-                      <TableHead>指标</TableHead>
-                      <TableHead>日期</TableHead>
-                      <TableHead className="text-right">数量</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {rows.map((row) => (
-                      <TableRow key={rowKey(row)}>
-                        <TableCell>
-                          <Badge variant="secondary">{row.source}</Badge>
-                        </TableCell>
-                        <TableCell>{row.tenantKey || "—"}</TableCell>
-                        <TableCell>
-                          <span className="block max-w-32 truncate" title={row.subject}>
-                            {row.subject || "—"}
-                          </span>
-                        </TableCell>
-                        <TableCell className="font-mono text-2xs">
-                          {modelLabel(row.model)}
-                        </TableCell>
-                        <TableCell className="font-mono text-2xs">{row.metric}</TableCell>
-                        <TableCell>{row.day}</TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {formatNumber(row.quantity)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+              <DataList
+                columns={AGGREGATE_COLUMNS}
+                rows={rows}
+                rowKey={rowKey}
+                tableClassName="min-w-[1000px]"
+              />
               <Pagination
                 className="mt-3"
                 page={current + 1}
@@ -234,21 +235,4 @@ export default function UsagePage() {
 function rowKey(row: UsageAggregate): string {
   // 维度值可能含分隔符，用 JSON 数组保证 React key 唯一。
   return JSON.stringify([row.source, row.tenantKey, row.subject, row.model, row.metric, row.day]);
-}
-
-function UsageMobileCard({ row }: { row: UsageAggregate }) {
-  return (
-    <MobileCard
-      headline={<span className="font-mono">{modelLabel(row.model)}</span>}
-      headlineClassName="truncate"
-      headlineEnd={<Badge variant="secondary">{row.source}</Badge>}
-      rows={[
-        { label: "租户", value: row.tenantKey || "—" },
-        { label: "主体", value: row.subject || "—", valueClassName: "font-mono text-2xs" },
-        { label: "指标", value: row.metric, valueClassName: "font-mono text-2xs" },
-        { label: "日期", value: row.day },
-        { label: "数量", value: formatNumber(row.quantity), valueClassName: "tabular-nums" },
-      ]}
-    />
-  );
 }

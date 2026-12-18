@@ -1,6 +1,6 @@
 ## Purpose
 
-muniu key 与控制面用户的绑定关系(计量归账的身份映射),及其向数据面的吊销下发(三根管子之二)。
+muniu key 与控制面用户的绑定关系(计量归账的身份映射),及其经控制快照统一下发的吊销投影。
 
 ## Requirements
 
@@ -28,7 +28,7 @@ ADMIN 必须 (MUST) 能对任意 key 执行终态吊销(`POST /admin/keys/{keyId
 
 #### Scenario: 吊销泄露 key
 - **WHEN** ADMIN 吊销 key "k-1" 后该 key 出现在下发名单,且尝试重绑 "k-1"
-- **THEN** 名单含 "k-1"、version 增长;重绑返回 409
+- **THEN** 吊销记录与 version 增长同事务;后续控制快照名单含 "k-1",重绑返回 409
 
 ### Requirement: 欠费停服(可恢复)
 
@@ -36,12 +36,12 @@ ADMIN 必须 (MUST) 能对任意 key 执行终态吊销(`POST /admin/keys/{keyId
 
 #### Scenario: 欠费即停,充值即恢复
 - **WHEN** 用户余额耗尽产生欠费行,随后完成充值
-- **THEN** 欠费后名单含其全部 key,充值后名单移除且 version 单调增长
+- **THEN** 欠费与恢复都推进 `key-revocations` 水位且单调增长;后续控制快照按最新水位携带对应名单
 
-### Requirement: 吊销下发端点
+### Requirement: 吊销快照投影
 
-`GET /control/v1/key-revocations` 必须 (MUST) 返回 `{"version":int64,"revoked":["key_id",...]}`:终态吊销 ∪ 欠费用户名下 key 的**全量快照**(ORDER BY key_id),逐字段对齐 muniu revocationLoop 消费契约(全量替换、version 单调、启动即拉、失败保持上次快照);任何名单变化必须 (MUST) 与 version bump 同事务。
+共享控制快照中的 `key_revocations` 节必须 (MUST) 返回 `{"version":int64,"revoked":["key_id",...]}`:终态吊销 ∪ 欠费用户名下 key 的**全量快照**(ORDER BY key_id),version 与名单变化同事务单调;已纳管服务按版本单调应用并在新快照可用前保留 last-known 名单。
 
 #### Scenario: 契约逐字段
-- **WHEN** muniu 以默认 60s 周期拉取
-- **THEN** 响应被数据面直接接受;空态返回 `{"version":0,"revoked":[]}` 不报错
+- **WHEN** 已纳管服务拉取控制快照
+- **THEN** `sections.key_revocations` 被数据面直接接受;空态返回 `{"version":0,"revoked":[]}` 不报错

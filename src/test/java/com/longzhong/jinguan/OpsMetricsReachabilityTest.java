@@ -55,7 +55,7 @@ class OpsMetricsReachabilityTest {
     String body = result.getResponseBody();
     assertNotNull(body, "响应体不得为空");
     assertTrue(
-        body.contains("jinguan_control_pull_total"),
+        body.contains("jinguan_ingest_rows_total"),
         "业务序列必须在场(埋点写入而导出蒸发即此断言变红),实际前 200 字:" + body.substring(0, 200));
     assertTrue(body.contains("application=\"jinguan\""), "每条序列必须带 application 标签(多实例聚合的区分维度)");
   }
@@ -86,9 +86,7 @@ class OpsMetricsReachabilityTest {
             "jinguan_ingest_rows_total{application=\"jinguan\",outcome=\"accepted\"}",
             "jinguan_wallet_operations_total{application=\"jinguan\",kind=\"debit\","
                 + "outcome=\"rejected_conflict\"}",
-            "jinguan_payment_orders_total{application=\"jinguan\",event=\"created\"}",
-            "jinguan_control_pull_total{application=\"jinguan\",outcome=\"full\","
-                + "pipe=\"topology\"}");
+            "jinguan_payment_orders_total{application=\"jinguan\",event=\"created\"}");
     for (String series : required) {
       assertTrue(body.contains(series), "启动期应预建零值序列,缺失:" + series);
     }

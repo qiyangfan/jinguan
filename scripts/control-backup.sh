@@ -37,5 +37,6 @@ else
   shasum -a 256 "$out" >"$out.sha256"
 fi
 
-find "$dir" -name '*.dump.enc' -type f -mtime +"$retention_days" -delete
+find "$dir" -name '*.dump.enc' -type f -mtime +"$retention_days" \
+  -exec sh -c 'for backup do rm -f "$backup" "$backup.sha256"; done' sh {} +
 echo "backup ok: $out (retention ${retention_days}d, encrypted at rest)"

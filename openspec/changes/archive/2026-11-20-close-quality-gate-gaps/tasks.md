@@ -21,4 +21,5 @@
 - [x] 4.1 `mvn -Dtest=ArchitectureTest test` exit 0（JDK 25）
 - [x] 4.2 web typecheck/lint/format/test（42）/build/e2e/size/dup 全绿
 - [x] 4.3 actionlint 通过
-- [ ] 4.4 推送后 CI 实跑（外部账单/授权）
+- [x] 4.4 推送后 CI 实跑。
+      验证(2026-12-10):主分支提交 `5013dc6` 的 CI run 48472640414、security run 48472640424 均全绿。

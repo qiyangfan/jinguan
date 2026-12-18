@@ -1,10 +1,8 @@
 package com.longzhong.jinguan;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.jayway.jsonpath.JsonPath;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -21,7 +19,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 
 /** 验证欠费停服、终态吊销、重绑限制和同步水位。 */
@@ -41,10 +38,9 @@ class RevocationLoopIntegrationTest extends RefreshTestSupport {
 
   private static final String AUTHORIZATION = "Authorization";
   private static final String BEARER = "Bearer ";
-  private static final String REVOCATIONS_PATH = "/control/v1/key-revocations";
-  private static final String VERSION_PATH = "$.version";
 
   @Autowired MockMvc mvc;
+  @Autowired com.longzhong.jinguan.user.SuspensionService suspensions;
 
   String adminToken;
 
@@ -64,27 +60,17 @@ class RevocationLoopIntegrationTest extends RefreshTestSupport {
     return tokenIssuer.issue(principal).access();
   }
 
-  private long currentVersion() throws Exception {
-    MvcResult result = mvc.perform(get(REVOCATIONS_PATH)).andExpect(status().isOk()).andReturn();
-    return Long.parseLong(
-        JsonPath.read(result.getResponse().getContentAsString(), VERSION_PATH).toString());
+  private long currentVersion() {
+    return suspensions.keyRevocationVersion();
   }
 
   @Test
   @Order(1)
-  void emptyStateContractShape() throws Exception {
+  void emptyStateWatermarkIsZero() throws Exception {
     adminToken = loginAs("revoke-admin"); // 首用户 ADMIN
     loginAs("revoke-user"); // subject=sub-revoke-user
-    // 空快照的版本为 0，名单为空。
-    MvcResult empty =
-        mvc.perform(get(REVOCATIONS_PATH))
-            .andExpect(MockMvcResultMatchers.jsonPath("$.revoked").isEmpty())
-            .andReturn();
-    Assertions.assertEquals(200, empty.getResponse().getStatus(), "空快照拉取应 200");
-    long version =
-        Long.parseLong(
-            JsonPath.read(empty.getResponse().getContentAsString(), VERSION_PATH).toString());
-    Assertions.assertEquals(0, version, "空快照版本为 0");
+    // 名单语义仍由数据库水位承载；旧 HTTP 端点由防回流用例验证 404。
+    Assertions.assertEquals(0, suspensions.keyRevocationVersion(), "空态水位为 0");
   }
 
   @Test
@@ -115,12 +101,7 @@ class RevocationLoopIntegrationTest extends RefreshTestSupport {
         .andExpect(MockMvcResultMatchers.jsonPath("$.skippedInsufficient").value(1));
 
     // 名单包含该用户全部 key，版本递增一次。
-    mvc.perform(get(REVOCATIONS_PATH))
-        .andExpect(status().isOk())
-        .andExpect(MockMvcResultMatchers.jsonPath(VERSION_PATH).value(before + 1))
-        .andExpect(MockMvcResultMatchers.jsonPath("$.revoked.length()").value(2))
-        .andExpect(MockMvcResultMatchers.jsonPath("$.revoked[0]").value("mk-loop-1"))
-        .andExpect(MockMvcResultMatchers.jsonPath("$.revoked[1]").value("mk-loop-2"));
+    Assertions.assertEquals(before + 1, suspensions.keyRevocationVersion(), "欠费名单水位递增一次");
 
     // 重复欠费不再推进版本。
     IngestTestSupport.usage(mvc, ingestRow("rv-u-2", "mk-loop-2", 500_000))
@@ -142,15 +123,7 @@ class RevocationLoopIntegrationTest extends RefreshTestSupport {
                     "{\"subject\":\"sub-revoke-user\",\"amountCredits\":1000000000,"
                         + "\"refId\":\"rv-seed-2\"}"))
         .andExpect(status().isCreated());
-    MvcResult resumed =
-        mvc.perform(get(REVOCATIONS_PATH))
-            .andExpect(MockMvcResultMatchers.jsonPath("$.revoked").isEmpty())
-            .andReturn();
-    Assertions.assertEquals(200, resumed.getResponse().getStatus(), "恢复后拉取应 200");
-    long version =
-        Long.parseLong(
-            JsonPath.read(resumed.getResponse().getContentAsString(), VERSION_PATH).toString());
-    Assertions.assertEquals(before + 1, version, "入账解除停服应推进一次水位");
+    Assertions.assertEquals(before + 1, suspensions.keyRevocationVersion(), "入账解除停服应推进一次水位");
   }
 
   @Test
@@ -175,10 +148,8 @@ class RevocationLoopIntegrationTest extends RefreshTestSupport {
         .andExpect(MockMvcResultMatchers.jsonPath("$.replayed").value(true));
     Assertions.assertEquals(before + 1, currentVersion(), "重复吊销不得重复 bump 水位");
 
-    // 全量名单包含已吊销 key。
-    mvc.perform(get(REVOCATIONS_PATH))
-        .andExpect(status().isOk())
-        .andExpect(MockMvcResultMatchers.jsonPath("$.revoked[0]").value("mk-loop-1"));
+    // 终态吊销推进水位；消费方改由控制快照统一获取名单。
+    Assertions.assertEquals(before + 1, suspensions.keyRevocationVersion(), "终态吊销推进水位");
 
     // 已吊销 key 不可重绑。
     mvc.perform(
@@ -222,15 +193,7 @@ class RevocationLoopIntegrationTest extends RefreshTestSupport {
     latch.countDown();
     CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
 
-    MvcResult result =
-        mvc.perform(get(REVOCATIONS_PATH))
-            .andExpect(status().isOk())
-            // 已有吊销加上本轮并发吊销共 11 个 key。
-            .andExpect(MockMvcResultMatchers.jsonPath("$.revoked.length()").value(11))
-            .andReturn();
-    long version =
-        Long.parseLong(
-            JsonPath.read(result.getResponse().getContentAsString(), VERSION_PATH).toString());
+    long version = suspensions.keyRevocationVersion();
     Assertions.assertEquals(before + threads, version, "并发吊销恰各 bump 一次,水位严格递增");
   }
 

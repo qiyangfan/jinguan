@@ -804,22 +804,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/control/v1/topology": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["topology"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/control/v1/snapshot": {
         parameters: {
             query?: never;
@@ -828,38 +812,6 @@ export interface paths {
             cookie?: never;
         };
         get: operations["snapshot"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/control/v1/pricing": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["pricing"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/control/v1/key-revocations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["revocations"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1564,25 +1516,6 @@ export interface components {
             expiresAt?: string;
             paid?: boolean;
         };
-        PricingEnvelope: {
-            pricing?: components["schemas"]["PricingView"][];
-        };
-        PricingView: {
-            alias?: string;
-            source?: string;
-            currency?: string;
-            input?: string;
-            cached_input?: string;
-            output?: string;
-            timezone?: string;
-            time_windows?: components["schemas"]["TimeWindow"][];
-            /** Format: date-time */
-            updated_at?: string;
-        };
-        TimeWindow: {
-            window?: string;
-            multiplier?: string;
-        };
         AggregateView: {
             source?: string;
             tenantKey?: string;
@@ -1626,6 +1559,22 @@ export interface components {
             scopes?: string[];
             environment?: string;
             disabled?: boolean;
+        };
+        PricingView: {
+            alias?: string;
+            source?: string;
+            currency?: string;
+            input?: string;
+            cached_input?: string;
+            output?: string;
+            timezone?: string;
+            time_windows?: components["schemas"]["TimeWindow"][];
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        TimeWindow: {
+            window?: string;
+            multiplier?: string;
         };
         AuditView: {
             id?: string;
@@ -3117,28 +3066,6 @@ export interface operations {
             };
         };
     };
-    topology: {
-        parameters: {
-            query?: never;
-            header?: {
-                "If-None-Match"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["TopologyPayload"];
-                };
-            };
-        };
-    };
     snapshot: {
         parameters: {
             query?: never;
@@ -3157,48 +3084,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": string;
-                };
-            };
-        };
-    };
-    pricing: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PricingEnvelope"];
-                };
-            };
-        };
-    };
-    revocations: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": {
-                        [key: string]: unknown;
-                    };
                 };
             };
         };

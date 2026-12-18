@@ -33,8 +33,12 @@ function pathOf(input: RequestInfo | URL): string {
   return new URL(input instanceof Request ? input.url : String(input), "http://localhost").pathname;
 }
 
-function headersOf(input: RequestInfo | URL): Headers {
-  return input instanceof Request ? input.headers : new Headers();
+function headersOf(input: RequestInfo | URL, init?: RequestInit): Headers {
+  return input instanceof Request ? input.headers : new Headers(init?.headers);
+}
+
+function responsePathCount(path: string): number {
+  return fetchMock.mock.calls.filter(([input]) => pathOf(input) === path).length;
 }
 
 let fetchMock: Mock<typeof fetch>;
@@ -70,6 +74,98 @@ describe("api 会话链路", () => {
 
     expect(refreshCount).toBe(1); // 并发 401 只触发一次刷新
     expect(results.map((r) => r.balanceCredits)).toEqual([5, 5, 5]); // 全部重放成功
+  });
+
+  it("API 与文件下载并发 401 时共用成功续期并各重试一次", async () => {
+    let refreshCount = 0;
+    let initialResolve!: () => void;
+    let refreshResolve!: (response: Promise<Response>) => void;
+    const initialRequests = new Set<string>();
+    const bothInitialRequests = new Promise<void>((resolve) => {
+      initialResolve = resolve;
+    });
+    const pendingRefresh = new Promise<Promise<Response>>((resolve) => {
+      refreshResolve = resolve;
+    });
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = pathOf(input);
+      if (path === "/auth/refresh") {
+        refreshCount += 1;
+        return pendingRefresh;
+      }
+      if (path === "/wallet/balance" || path === "/admin/services/kongming/projection/export") {
+        if (headersOf(input, init).get("Authorization") === "Bearer refreshed") {
+          return path === "/wallet/balance"
+            ? jsonResponse(200, { subject: "sub-u1", balanceCredits: 5 })
+            : Promise.resolve(new Response("data", { status: 200 }));
+        }
+        initialRequests.add(path);
+        if (initialRequests.size === 2) initialResolve();
+        return jsonResponse(401, { detail: "token 过期" });
+      }
+      throw new Error("unexpected path: " + path);
+    });
+
+    const { client, unwrap, setAccessToken } = await loadApi();
+    const controls = await import("./control-api");
+    setAccessToken(makeJwt({ uid: 1, sub: "u1", role: "USER" }));
+    const createObjectURL = vi.fn(() => "blob:x");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL }));
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    const balance = unwrap(client.GET("/wallet/balance"));
+    const download = controls.downloadProjection("kongming");
+    await bothInitialRequests;
+    refreshResolve(jsonResponse(200, { token: "refreshed" }));
+    const results = await Promise.allSettled([balance, download]);
+
+    expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
+    expect(refreshCount).toBe(1);
+    expect(responsePathCount("/wallet/balance")).toBe(2);
+    expect(responsePathCount("/admin/services/kongming/projection/export")).toBe(2);
+  });
+
+  it("API 与文件下载共用续期失败结果且不重复请求", async () => {
+    let refreshCount = 0;
+    let initialResolve!: () => void;
+    let refreshResolve!: (response: Promise<Response>) => void;
+    const initialRequests = new Set<string>();
+    const bothInitialRequests = new Promise<void>((resolve) => {
+      initialResolve = resolve;
+    });
+    const pendingRefresh = new Promise<Promise<Response>>((resolve) => {
+      refreshResolve = resolve;
+    });
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const path = pathOf(input);
+      if (path === "/auth/refresh") {
+        refreshCount += 1;
+        return pendingRefresh;
+      }
+      if (path === "/wallet/balance" || path === "/admin/services/kongming/projection/export") {
+        initialRequests.add(path);
+        if (initialRequests.size === 2) initialResolve();
+        return jsonResponse(401, { detail: "token 过期" });
+      }
+      throw new Error("unexpected path: " + path);
+    });
+
+    const { client, unwrap, setAccessToken } = await loadApi();
+    const controls = await import("./control-api");
+    setAccessToken(makeJwt({ uid: 1, sub: "u1", role: "USER" }));
+    const results = Promise.allSettled([
+      unwrap(client.GET("/wallet/balance")),
+      controls.downloadProjection("kongming"),
+    ]);
+    await bothInitialRequests;
+    refreshResolve(jsonResponse(401, { detail: "refresh 无效" }));
+
+    const settled = await results;
+    expect(settled.every((result) => result.status === "rejected")).toBe(true);
+    expect(refreshCount).toBe(1);
+    expect(responsePathCount("/wallet/balance")).toBe(1);
+    expect(responsePathCount("/admin/services/kongming/projection/export")).toBe(1);
   });
 
   it("刷新失败:清态回落(广播 sessionCleared),原请求不无限重试", async () => {

@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SuspensionService {
 
-  /** key 吊销下发管道的水位名。 */
+  /** key 吊销投影的水位名。 */
   public static final String WATERMARK_KEY_REVOCATIONS = "key-revocations";
 
   private final PrincipalRepository users;

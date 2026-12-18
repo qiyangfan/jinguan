@@ -7,7 +7,7 @@
 
 ### Requirement: API 契约权威文件
 
-构建期必须 (MUST) 从运行中的应用导出 OpenAPI 文档至仓库根 `openapi.json` 并入库——它是三根管子跨仓契约与前端类型生成(`pnpm contracts:gen`)的机器可读权威;CI 必须 (MUST) 设漂移门禁:重新生成的文档与入库版本不一致即红。
+构建期必须 (MUST) 从运行中的应用导出 OpenAPI 文档至仓库根 `openapi.json` 并入库——它是锦官 API 跨仓契约与前端类型生成(`pnpm contracts:gen`)的机器可读权威;CI 必须 (MUST) 设漂移门禁:重新生成的文档与入库版本不一致即红。
 
 #### Scenario: 契约变更可评审
 - **WHEN** 任意端点形状变化合入

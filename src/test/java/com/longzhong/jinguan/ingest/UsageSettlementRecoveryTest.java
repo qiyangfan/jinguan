@@ -30,6 +30,7 @@ class UsageSettlementRecoveryTest extends UsageSettlementTestSupport {
   private static final String KEY_C1 = "mk-c1";
   private static final String KEY_C2 = "mk-c2";
   private static final String REC_C1A = "rec-c1a";
+  private static final String REC_C2A = "rec-2";
 
   @Test
   void crashAfterReservePendingRowRecoveredOnDemand() {
@@ -47,7 +48,7 @@ class UsageSettlementRecoveryTest extends UsageSettlementTestSupport {
     var stored = usageRecords.findByUsageId("rec-1").orElseThrow();
     assertEquals(UsageRecordService.OUTCOME_ACCEPTED, stored.getFinalOutcome(), "投影终态应 accepted");
     assertEquals(900, wallet.balance(subject), "补扣 100 后余额 900");
-    Assertions.assertTrue(ledger.findByRefId("usage:rec-1").isPresent(), "恰一笔 usage 分录");
+    UsageLedgerAssertions.assertUsageEntry(ledger, "rec-1", subject, 100, "用量结算 deepseek-chat");
     // 恢复完成后再次扫描无待办。
     assertEquals(0, scheduler.recoverOnce().settled(), "恢复完成后不应再有候选");
   }
@@ -58,18 +59,25 @@ class UsageSettlementRecoveryTest extends UsageSettlementTestSupport {
     bindings.save(new ApiKeyBindingEntity("mk-r2", subject));
     usageRecords.save(
         UsageRecordEntity.of(
-            row("rec-2", "mk-r2", 100), subject, UsageRecordService.OUTCOME_PENDING));
+            row(REC_C2A, "mk-r2", 100), subject, UsageRecordService.OUTCOME_PENDING));
     wallet.credit(subject, 1_000, WalletService.REASON_MANUAL_TOPUP, "rec-seed-2", null, null);
     // 模拟扣账成功但投影未更新。
     wallet.debit(
-        subject, 100, WalletService.REASON_USAGE, IngestService.usageRefId("rec-2"), null, null);
+        subject,
+        100,
+        WalletService.REASON_USAGE,
+        UsageSettlementService.usageRefId(REC_C2A),
+        "用量 deepseek/deepseek-chat",
+        null);
 
     var report = scheduler.recoverOnce();
 
     assertEquals(1, report.settled(), "恢复应修复投影");
-    var stored = usageRecords.findByUsageId("rec-2").orElseThrow();
+    var stored = usageRecords.findByUsageId(REC_C2A).orElseThrow();
     assertEquals(UsageRecordService.OUTCOME_REPLAYED, stored.getFinalOutcome(), "按同一幂等分录修复为已结算");
     assertEquals(900, wallet.balance(subject), "不产生第二笔扣款");
+    UsageLedgerAssertions.assertUsageEntry(
+        ledger, REC_C2A, subject, 100, "用量 deepseek/deepseek-chat");
   }
 
   @Test
@@ -179,7 +187,8 @@ class UsageSettlementRecoveryTest extends UsageSettlementTestSupport {
     wallet.credit(u1, 1_000, WalletService.REASON_MANUAL_TOPUP, "poison-seed-1", null, null);
     wallet.credit(u2, 1_000, WalletService.REASON_MANUAL_TOPUP, "poison-seed-2", null, null);
     // 预置同 refId 的不同金额分录。
-    wallet.debit(u1, 50, WalletService.REASON_USAGE, IngestService.usageRefId(REC_C1A), null, null);
+    wallet.debit(
+        u1, 50, WalletService.REASON_USAGE, UsageSettlementService.usageRefId(REC_C1A), null, null);
 
     var report = scheduler.recoverOnce();
 

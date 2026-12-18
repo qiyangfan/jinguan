@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 管理终态 key 吊销；记录写入与下发水位更新由 KeyRevocationService 保证原子性。 */
+/** 管理终态 key 吊销；记录写入与投影水位更新由 KeyRevocationService 保证原子性。 */
 @RestController
 @RequestMapping("/admin/keys")
 @Validated

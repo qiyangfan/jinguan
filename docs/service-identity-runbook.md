@@ -20,7 +20,8 @@
 - **managed（生产）**：`JINGUAN_SERVICE_AUTH_MODE=managed` +
   `JINGUAN_SERVICE_AUTH_ISSUER`、`JINGUAN_SERVICE_AUTH_JWK_SET_URI`。
   服务用 Keycloak client credentials 取短时 token；锦官按 issuer/JWKS/`azp`/scope 校验。
-  token 缺失或验签失败 401，未知/吊销 client 或无 scope 403，并写审计与告警（去重）。
+  token 缺失、验签失败、未知或已吊销 client 均 401；目录已授权但 token/目录缺 scope 403；
+  并写审计与告警（去重）。
 - **local（仅开发）**：`JINGUAN_SERVICE_AUTH_LOCAL_TOKEN`（可用
   `JINGUAN_SERVICE_AUTH_LOCAL_TOKEN_PREVIOUS` 做重叠轮换）；只接受 loopback 请求，
   远程一律 403。pre-shared 不得进入 managed 环境。
@@ -38,7 +39,8 @@
    静态 ingest token 已退役。
 
 > 2026-11-29 状态：fujie realm 已创建上述机器 client；managed 冒烟通过（计费行 200、
-> 身份/source 403、缺 scope 403、匿名 401）。目标环境 secret store 注入与生产 TLS/DNS 仍待部署。
+> 身份/source 403、缺 scope 403、匿名 401）。2026-12-18：双 secret 轮换与吊销演练对
+> 真实 realm 收口（见 §5）。目标环境 secret store 注入与生产 TLS/DNS 仍待部署。
 
 ## 4. 轮换
 
@@ -55,13 +57,17 @@
 
 1. 泄露/停用：Keycloak 禁用 client（或删除 role/scope）→ 新 token 立即失效；
    已有 token 至多存活一个 TTL（建议 ≤5 分钟）。
-2. 锦官侧同步把目录项标记 `disabled: true`（配置变更走代码评审）→ 立即 403，
-   不等 token 过期。
+2. 锦官侧同步把目录项标记 `disabled: true`（配置变更走代码评审）→ 立即 401
+   （「服务身份已吊销」），不等 token 过期。
 3. 吊销后预期：注册/心跳/快照/claim/ack/用量（`/ingest/usage`、`/ingest/events`、`/ingest/health`）均 401/403；审计
    `SERVICE_AUTH_REJECT`，告警 `AUTH_FAILURE`（dedup 15 分钟窗口）。
 4. 服务身份缺失时：服务可用 last-known 快照运行，但不得注册/上报/claim；
    锦官共享控制台与 break-glass 不受影响。
-5. 吊销演练记录：在隔离环境用 `disabled: true` 验证 403 与审计，再恢复配置。
+5. 吊销演练记录(2026-12-18，真实 Keycloak + 锦官 managed)：禁用 client → 新 grant
+   401 invalid_client、未到期旧 token 仍 200（离线验签）、到期后 401；锦官目录
+   `disabled:true` → 有效 token 立即 401 + `SERVICE_AUTH_REJECT` 审计 + `AUTH_FAILURE`
+   告警；轮换演练双 secret 重叠窗口内新旧均可签发且锦官 200（不停机），`DELETE
+   .../rotated` 收口后旧 secret 401 invalid_client。
 
 ## 6. 审计与告警
 

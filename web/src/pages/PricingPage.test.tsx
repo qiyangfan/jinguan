@@ -1,7 +1,8 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { adminList, type PricingView } from "@/lib/pricing-api";
+import { adminList, type PricingView, remove } from "@/lib/pricing-api";
 import { renderWithQuery } from "@/test/render";
 
 import PricingPage from "./PricingPage";
@@ -51,5 +52,19 @@ describe("PricingPage", () => {
     renderWithQuery(<PricingPage />);
 
     expect((await screen.findAllByText("暂无价目")).length).toBeGreaterThan(0);
+  });
+
+  it("移动卡片菜单删除前展示确认并删除当前价目", async () => {
+    const user = userEvent.setup();
+    const { container } = renderWithQuery(<PricingPage />);
+    await screen.findAllByText("gpt-4o");
+    const cards = container.querySelector<HTMLElement>('[data-slot="data-list-cards"]');
+
+    await user.click(within(cards!).getByRole("button", { name: "行操作" }));
+    await user.click(await screen.findByRole("menuitem", { name: "删除" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("确认删除「gpt-4o」");
+
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "删除" }));
+    await waitFor(() => expect(vi.mocked(remove).mock.calls[0]?.[0]).toBe("gpt-4o"));
   });
 });

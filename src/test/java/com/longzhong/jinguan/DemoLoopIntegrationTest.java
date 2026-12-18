@@ -155,7 +155,7 @@ class DemoLoopIntegrationTest extends RefreshTestSupport {
 
   @Test
   @Order(6)
-  void pricingIngressMatchesMuniuContract() throws Exception {
+  void pricingAdminViewMatchesMuniuContract() throws Exception {
     mvc.perform(
         org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
                 "/admin/pricing/deepseek-chat")
@@ -166,17 +166,17 @@ class DemoLoopIntegrationTest extends RefreshTestSupport {
                     {"currency":"CNY","inputCredits":1000000,"cachedInputCredits":500000,
                      "outputCredits":2000000,"timezone":"Asia/Shanghai",
                      "timeWindows":[{"window":"peak","multiplier":"1.5"}]}"""));
-    // 下发字段、价格格式和倍率精度符合契约。
+    // 管理视图字段、价格格式和倍率精度符合契约。
     MvcResult pricing =
-        mvc.perform(get("/control/v1/pricing"))
+        mvc.perform(get("/admin/pricing").header(AUTHORIZATION, BEARER + adminToken))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.pricing[0].alias").value("deepseek-chat"))
-            .andExpect(jsonPath("$.pricing[0].source").value("db"))
-            .andExpect(jsonPath("$.pricing[0].input").value("0.001"))
-            .andExpect(jsonPath("$.pricing[0].cached_input").value("0.0005"))
-            .andExpect(jsonPath("$.pricing[0].output").value("0.002"))
-            .andExpect(jsonPath("$.pricing[0].time_windows[0].multiplier").value("1.5"))
+            .andExpect(jsonPath("$[0].alias").value("deepseek-chat"))
+            .andExpect(jsonPath("$[0].source").value("db"))
+            .andExpect(jsonPath("$[0].input").value("0.001"))
+            .andExpect(jsonPath("$[0].cached_input").value("0.0005"))
+            .andExpect(jsonPath("$[0].output").value("0.002"))
+            .andExpect(jsonPath("$[0].time_windows[0].multiplier").value("1.5"))
             .andReturn();
-    Assertions.assertEquals(200, pricing.getResponse().getStatus(), "价目下发应 200");
+    Assertions.assertEquals(200, pricing.getResponse().getStatus(), "管理端价目读取应 200");
   }
 }

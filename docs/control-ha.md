@@ -98,6 +98,8 @@ bash scripts/control-restore.sh /backup/jinguan-2026-11-27.dump.enc
   principal）/租户/IP，固定 60s 窗口；超限 `429` + `Retry-After: 60` 并审计
   `RATE_LIMITED`。
 - 请求体上限 `JINGUAN_CONTROL_MAX_REQUEST_BYTES`（默认 1 MiB）→ `413`。
+- 并发上限 `JINGUAN_CONTROL_RATE_LIMIT_MAX_CONCURRENT`（默认 200）→ `429` + `Retry-After: 60`。
+- 服务只读出站超时映射为 `504` + `Retry-After: 60`；已缓存投影仍按 stale 语义降级。
 - 出站只读投影超时 → 控制台显示 stale/unknown；不阻塞共享控制写。
 - 限流不影响服务热路径（服务按 last-known 运行，无需实时调用锦官）。
 

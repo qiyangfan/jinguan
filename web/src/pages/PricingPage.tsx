@@ -6,11 +6,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 
-import { EmptyState } from "@/components/empty-state";
+import { DataList, type DataListAction, type DataListColumn } from "@/components/data-list";
 import { ErrorAlert } from "@/components/error-alert";
 import { FormGrid } from "@/components/form-grid";
 import { FormRow } from "@/components/form-row";
-import { MobileCard } from "@/components/mobile-card";
 import { PageHeader } from "@/components/page-header";
 import {
   AlertDialog,
@@ -34,14 +33,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { errorDetail } from "@/lib/api";
 import { yuanPerMillion2credits } from "@/lib/money";
 import type { PricingView, TimeWindow } from "@/lib/pricing-api";
@@ -102,6 +93,52 @@ function currencySymbol(c: string): string {
   if (c === "USD") return "$";
   return `${c} `;
 }
+
+const PRICING_COLUMNS: DataListColumn<PricingView>[] = [
+  {
+    key: "alias",
+    header: "别名",
+    cardPriority: 1,
+    render: (pricing) => <span title={pricing.alias}>{pricing.alias}</span>,
+  },
+  {
+    key: "currency",
+    header: "币种",
+    cardPriority: 2,
+    render: (pricing) => <Badge variant="outline">{pricing.currency}</Badge>,
+  },
+  {
+    key: "input",
+    header: "输入单价(元 / 百万 tokens)",
+    numeric: true,
+    cardPriority: 3,
+    render: (pricing) => `${currencySymbol(pricing.currency)}${contract2Million(pricing.input)}`,
+  },
+  {
+    key: "cached_input",
+    header: "缓存输入单价(元 / 百万 tokens)",
+    numeric: true,
+    cardPriority: 4,
+    render: (pricing) =>
+      `${currencySymbol(pricing.currency)}${contract2Million(pricing.cached_input)}`,
+  },
+  {
+    key: "output",
+    header: "输出单价(元 / 百万 tokens)",
+    numeric: true,
+    cardPriority: 5,
+    render: (pricing) => `${currencySymbol(pricing.currency)}${contract2Million(pricing.output)}`,
+  },
+  {
+    key: "time_windows",
+    header: "分时段",
+    cardPriority: 6,
+    render: (pricing) =>
+      pricing.time_windows.length === 0
+        ? "—"
+        : pricing.time_windows.map((window) => `${window.window}×${window.multiplier}`).join(", "),
+  },
+];
 
 export default function PricingPage() {
   const queryClient = useQueryClient();
@@ -169,6 +206,14 @@ export default function PricingPage() {
       windows: [...v.time_windows],
     });
   }
+  const pricingActions: DataListAction<PricingView>[] = [
+    { label: "编辑", onSelect: editExisting },
+    {
+      label: "删除",
+      onSelect: (pricing) => setPendingDelete(pricing.alias),
+      destructive: true,
+    },
+  ];
 
   /* 保留历史时区值，避免编辑时意外丢失。 */
   const timezoneOptions =
@@ -384,120 +429,15 @@ export default function PricingPage() {
             </div>
           ) : (
             <>
-              {/* 移动端列表 */}
-              <div className="space-y-2 md:hidden">
-                {(list.data ?? []).map((v) => (
-                  <MobileCard
-                    key={v.alias}
-                    headline={
-                      /* 截断别名，title 保留完整值。 */
-                      <span title={v.alias}>{v.alias}</span>
-                    }
-                    headlineClassName="truncate font-medium"
-                    headlineEnd={<Badge variant="outline">{v.currency}</Badge>}
-                    rows={[
-                      {
-                        label: "输入(元/百万)",
-                        value: `${currencySymbol(v.currency)}${contract2Million(v.input)}`,
-                        valueClassName: "tabular-nums",
-                      },
-                      {
-                        label: "缓存输入(元/百万)",
-                        value: `${currencySymbol(v.currency)}${contract2Million(v.cached_input)}`,
-                        valueClassName: "tabular-nums",
-                      },
-                      {
-                        label: "输出(元/百万)",
-                        value: `${currencySymbol(v.currency)}${contract2Million(v.output)}`,
-                        valueClassName: "tabular-nums",
-                      },
-                      {
-                        label: "分时段",
-                        /* 长时段换行显示，触屏无需悬停。 */
-                        value:
-                          v.time_windows.length === 0
-                            ? "—"
-                            : v.time_windows.map((w) => `${w.window}×${w.multiplier}`).join(", "),
-                        valueClassName: "whitespace-normal break-words",
-                      },
-                    ]}
-                    footer={
-                      <>
-                        <Button
-                          variant="outline"
-                          className="h-11 flex-1"
-                          onClick={() => editExisting(v)}
-                        >
-                          编辑
-                        </Button>
-                        <Button
-                          variant="destructive"
-                          className="h-11 flex-1"
-                          onClick={() => setPendingDelete(v.alias)}
-                        >
-                          删除
-                        </Button>
-                      </>
-                    }
-                  />
-                ))}
-                {(list.data ?? []).length === 0 && <EmptyState>暂无价目</EmptyState>}
-              </div>
-
-              {/* 桌面表格 */}
-              <div className="hidden md:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>别名</TableHead>
-                      <TableHead>币种</TableHead>
-                      <TableHead className="text-right">输入单价(元 / 百万 tokens)</TableHead>
-                      <TableHead className="text-right">缓存输入单价(元 / 百万 tokens)</TableHead>
-                      <TableHead className="text-right">输出单价(元 / 百万 tokens)</TableHead>
-                      <TableHead>分时段</TableHead>
-                      <TableHead>操作</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {(list.data ?? []).map((v) => (
-                      <TableRow key={v.alias}>
-                        <TableCell>{v.alias}</TableCell>
-                        <TableCell>{v.currency}</TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {currencySymbol(v.currency)}
-                          {contract2Million(v.input)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {currencySymbol(v.currency)}
-                          {contract2Million(v.cached_input)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {currencySymbol(v.currency)}
-                          {contract2Million(v.output)}
-                        </TableCell>
-                        <TableCell>
-                          {v.time_windows.length === 0
-                            ? "—"
-                            : v.time_windows.map((w) => `${w.window}×${w.multiplier}`).join(", ")}
-                        </TableCell>
-                        <TableCell className="space-x-2">
-                          <Button size="sm" variant="outline" onClick={() => editExisting(v)}>
-                            编辑
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="destructive"
-                            onClick={() => setPendingDelete(v.alias)}
-                          >
-                            删除
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-                {(list.data ?? []).length === 0 && <EmptyState>暂无价目</EmptyState>}
-              </div>
+              <DataList
+                columns={PRICING_COLUMNS}
+                rows={list.data ?? []}
+                rowKey={(pricing) => pricing.alias}
+                actions={pricingActions}
+                isEmpty={(list.data ?? []).length === 0}
+                emptyText="暂无价目"
+                tableClassName="min-w-[1000px]"
+              />
             </>
           )}
         </CardContent>

@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,15 +35,18 @@ public class ControlRateLimitFilter extends OncePerRequestFilter {
   private static final long WINDOW_SECONDS = 60;
 
   private final com.github.benmanes.caffeine.cache.Cache<String, AtomicLong> counters;
+  private final com.github.benmanes.caffeine.cache.Cache<String, AtomicInteger> active;
   private final ObjectMapper mapper;
   private final AuditRecorder recorder;
   private final int perMinute;
+  private final int maxConcurrent;
   private final boolean trustedProxy;
 
   public ControlRateLimitFilter(
       ObjectMapper mapper,
       AuditRecorder recorder,
       @Value("${jinguan.control.rate-limit.per-minute:600}") int perMinute,
+      @Value("${jinguan.control.rate-limit.max-concurrent:200}") int maxConcurrent,
       @Value("${jinguan.control.rate-limit.trusted-proxy:false}") boolean trustedProxy) {
     super();
     this.mapper = mapper;
@@ -54,6 +58,19 @@ public class ControlRateLimitFilter extends OncePerRequestFilter {
             .expireAfterWrite(Duration.ofSeconds(WINDOW_SECONDS))
             .maximumSize(200_000)
             .build();
+    this.active =
+        com.github.benmanes.caffeine.cache.Caffeine.newBuilder()
+            .expireAfterAccess(Duration.ofSeconds(WINDOW_SECONDS))
+            .maximumSize(200_000)
+            .build();
+    this.maxConcurrent = maxConcurrent;
+  }
+
+  @jakarta.annotation.PostConstruct
+  void validateBounds() {
+    if (maxConcurrent <= 0) {
+      throw new IllegalStateException("控制面并发上限必须为正数: " + maxConcurrent);
+    }
   }
 
   @Override
@@ -88,7 +105,50 @@ public class ControlRateLimitFilter extends OncePerRequestFilter {
       }
       return;
     }
-    chain.doFilter(request, response);
+    AtomicInteger inFlight = active.get(bucket, key -> new AtomicInteger());
+    if (inFlight.incrementAndGet() > maxConcurrent) {
+      inFlight.decrementAndGet();
+      reject(
+          request,
+          response,
+          HttpStatus.TOO_MANY_REQUESTS,
+          "控制面并发超过上限,请稍后再试",
+          bucket,
+          maxConcurrent);
+      return;
+    }
+    try {
+      chain.doFilter(request, response);
+    } finally {
+      inFlight.decrementAndGet();
+    }
+  }
+
+  private void reject(
+      HttpServletRequest request,
+      HttpServletResponse response,
+      HttpStatus status,
+      String detail,
+      String bucket,
+      int limit)
+      throws IOException {
+    response.setStatus(status.value());
+    response.setHeader("Retry-After", Long.toString(WINDOW_SECONDS));
+    response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+    mapper.writeValue(response.getOutputStream(), ProblemDetail.forStatusAndDetail(status, detail));
+    try {
+      recorder.record(
+          AuditActor.system(),
+          AuditActions.RATE_LIMITED,
+          "rate-limit",
+          bucket,
+          null,
+          null,
+          Map.of("path", request.getRequestURI(), "limit", limit),
+          "DENIED");
+    } catch (RuntimeException e) {
+      log.warn("限流审计写入失败: {}", e.getMessage());
+    }
   }
 
   private static boolean applies(HttpServletRequest request) {
@@ -103,7 +163,7 @@ public class ControlRateLimitFilter extends OncePerRequestFilter {
     if (auth != null && auth.isAuthenticated()) {
       Object principal = auth.getPrincipal();
       if (principal instanceof com.longzhong.jinguan.security.JwtService.LoginUser user) {
-        return "user:" + user.subject();
+        return "tenant:" + user.subject();
       }
       if (principal != null) {
         return "principal:" + principal;

@@ -1,5 +1,11 @@
 package com.longzhong.jinguan;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+
 import com.longzhong.jinguan.alerts.AlertDeliveryScheduler;
 import com.longzhong.jinguan.alerts.AlertService;
 import com.longzhong.jinguan.alerts.AlertTypes;
@@ -10,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.crypto.Mac;
@@ -20,12 +27,19 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MvcResult;
 
 /** 告警:运维上报 token、dedup、webhook 签名投递、重试与确认;载荷脱敏。 */
@@ -34,6 +48,7 @@ import org.springframework.test.web.servlet.MvcResult;
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@ExtendWith(OutputCaptureExtension.class)
 @TestPropertySource(
     properties = {
       "spring.datasource.url=jdbc:h2:mem:jinguan-control-alert;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
@@ -42,6 +57,8 @@ import org.springframework.test.web.servlet.MvcResult;
       "jinguan.service-auth.local-token=test-service-token",
       "jinguan.alerts.operational-token=ops-token",
       "jinguan.alerts.webhook-secret=test-secret",
+      "jinguan.alerts.email-enabled=true",
+      "jinguan.alerts.email-to=ops@example.com",
       "jinguan.alerts.dedup-window-seconds=900",
       "jinguan.alerts.max-attempts=3",
       "jinguan.alerts.delivery-interval-seconds=3600",
@@ -52,7 +69,10 @@ import org.springframework.test.web.servlet.MvcResult;
 @SuppressWarnings({
   "PMD.UnitTestShouldIncludeAssert",
   "PMD.AvoidUsingHardCodedIP",
-  "PMD.AvoidDuplicateLiterals"
+  "PMD.AvoidDuplicateLiterals",
+  "PMD.ExcessiveImports",
+  "PMD.TooManyStaticImports",
+  "PMD.TooManyMethods"
 })
 class ControlAlertIntegrationTest extends ControlTestSupport {
 
@@ -99,6 +119,7 @@ class ControlAlertIntegrationTest extends ControlTestSupport {
   @Autowired AlertService alertService;
   @Autowired AlertDeliveryScheduler deliveryScheduler;
   @Autowired com.longzhong.jinguan.alerts.AlertRetentionService alertRetentionService;
+  @MockitoBean JavaMailSender mailSender;
 
   String adminToken;
 
@@ -184,21 +205,15 @@ class ControlAlertIntegrationTest extends ControlTestSupport {
   @Test
   @Order(3)
   void webhookDeliverySignsAndRetries() throws Exception {
-    alertService.raise(
-        AlertTypes.CONTRACT_DRIFT,
-        "WARNING",
-        "test",
-        null,
-        "kongming",
-        "dedup-retry",
-        Map.of("detail", "schema drift"),
-        "docs/control-ha.md");
-    String id =
-        jdbc.queryForObject(
-            "SELECT id FROM alert_events WHERE dedup_key = 'dedup-retry'", String.class);
+    String id = raiseAlertForDelivery("dedup-retry");
     FAILURES.set(1);
+    doThrow(new MailSendException("SMTP unavailable"))
+        .doNothing()
+        .when(mailSender)
+        .send(any(SimpleMailMessage.class));
     deliveryScheduler.deliverOne(id);
     expectTrue("PENDING".equals(statusOf(id)), "通道失败应保持待投递");
+    reset(mailSender);
     deliveryScheduler.deliverOne(id);
     expectTrue("DELIVERED".equals(statusOf(id)), "重试成功应标记已投递");
 
@@ -220,6 +235,50 @@ class ControlAlertIntegrationTest extends ControlTestSupport {
 
   @Test
   @Order(4)
+  void webhookSuccessDoesNotSendFallbackEmail() {
+    reset(mailSender);
+    String id = raiseAlertForDelivery("dedup-webhook-success");
+
+    deliveryScheduler.deliverOne(id);
+
+    expectTrue("DELIVERED".equals(statusOf(id)), "webhook 成功后事件应标记已投递");
+    verifyNoInteractions(mailSender);
+  }
+
+  @Test
+  @Order(5)
+  void webhookFailureFallsBackToEmail() {
+    reset(mailSender);
+    String id = raiseAlertForDelivery("dedup-email-fallback");
+    FAILURES.set(1);
+
+    deliveryScheduler.deliverOne(id);
+
+    expectTrue("DELIVERED".equals(statusOf(id)), "邮件兜底成功后事件应标记已投递");
+    verify(mailSender).send(any(SimpleMailMessage.class));
+  }
+
+  @Test
+  @Order(6)
+  void failedChannelsConsumeOneAttemptAndDoNotLogCredentials(CapturedOutput output) {
+    reset(mailSender);
+    String id = raiseAlertForDelivery("dedup-all-channels-failed");
+    FAILURES.set(1);
+    doThrow(new MailSendException("SMTP rejected password=mail-password"))
+        .when(mailSender)
+        .send(any(SimpleMailMessage.class));
+
+    deliveryScheduler.deliverOne(id);
+
+    expectTrue("PENDING".equals(statusOf(id)), "全部通道失败后事件应等待重试");
+    expectTrue(attemptsOf(id) == 1, "同一轮多个通道失败只能增加一次尝试");
+    verify(mailSender).send(any(SimpleMailMessage.class));
+    expectTrue(!(output.getOut() + output.getErr()).contains("mail-password"), "投递日志不得包含邮件凭证");
+    expectTrue(!lastErrorOf(id).contains("mail-password"), "最后错误不得包含邮件凭证");
+  }
+
+  @Test
+  @Order(7)
   void alertsAreListedAckedAndAudited() throws Exception {
     MvcResult list = adminGet(adminToken, "/admin/alerts");
     expectStatus(200, list);
@@ -244,6 +303,31 @@ class ControlAlertIntegrationTest extends ControlTestSupport {
     return jdbc.queryForObject("SELECT status FROM alert_events WHERE id = ?", String.class, id);
   }
 
+  private int attemptsOf(String id) {
+    return Objects.requireNonNull(
+        jdbc.queryForObject("SELECT attempts FROM alert_events WHERE id = ?", Integer.class, id),
+        "告警尝试次数缺失");
+  }
+
+  private String lastErrorOf(String id) {
+    return jdbc.queryForObject(
+        "SELECT last_error FROM alert_events WHERE id = ?", String.class, id);
+  }
+
+  private String raiseAlertForDelivery(String dedupKey) {
+    alertService.raise(
+        AlertTypes.CONTRACT_DRIFT,
+        "WARNING",
+        "test",
+        null,
+        "kongming",
+        dedupKey,
+        Map.of("detail", "schema drift"),
+        "docs/control-ha.md");
+    return jdbc.queryForObject(
+        "SELECT id FROM alert_events WHERE dedup_key = ?", String.class, dedupKey);
+  }
+
   @SuppressWarnings("PMD.HardCodedCryptoKey") // 测试夹具固定共享密钥,非生产凭据
   private static String hmacOf(String body) {
     try {
@@ -256,7 +340,7 @@ class ControlAlertIntegrationTest extends ControlTestSupport {
   }
 
   @Test
-  @Order(5)
+  @Order(8)
   void terminalAlertsArePurgedWithAudit() throws Exception {
     jdbc.update(
         "UPDATE alert_events SET created_at = ? WHERE type = 'BACKUP_FAILURE'",

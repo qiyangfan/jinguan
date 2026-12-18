@@ -50,7 +50,7 @@ public class PricingService {
       String timezone,
       List<TimeWindow> timeWindows) {}
 
-  /** muniu 价目下发响应。 */
+  /** 与 muniu 管理视图对齐的价目形态。 */
   public record PricingEnvelope(List<PricingView> pricing) {}
 
   @Transactional

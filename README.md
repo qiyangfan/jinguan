@@ -1,7 +1,7 @@
 # jinguan · 锦官
 
 > 「决敌之资,唯仰锦耳」——蜀锦是蜀汉经济命脉,锦官署即国家经济中枢。
-> muniu 平台控制面:用户体系 · 钱包账本 · 支付抽象 · 渠道与价目下发(PG 权威)。
+> muniu 平台控制面:用户体系 · 钱包账本 · 支付抽象 · 共享控制数据(PG 权威)。
 
 muniu ADR-0005 裁决的独立控制面产品(另立仓库):muniu 是数据面,锦官是它背后的
 用户、钱包与计价中枢。与数据面仅以 HTTP+JSON 契约耦合(协议耦合,非代码耦合)。
@@ -18,30 +18,28 @@ Spring Boot + **Spring Modulith**(模块依赖 CI 门禁 + 模块间领域事件
 | `user` | 本地授权主体(subject=Keycloak sub)、角色缓存与禁用;不含密码 | 支撑域,建模从简、纪律一致 |
 | `wallet` | ★ 钱包账本(核心域) | append-only、refId 幂等、余额非负不变量、per-user 条带锁内含完整事务 |
 | `payment` | 支付单状态机 + `PaymentProvider` 出站端口 | mock 渠道演示闭环;订单超时双保险(**懒过期守门保资金正确性 + 游标批量扫描收敛状态**,方案谱系见 [docs/design/payment-timeout.md](docs/design/payment-timeout.md));真实 PSP = 未来一个 adapter |
-| `pricing` | 渠道/价目运营 + 下发契约端点 | 对齐 muniu `admin.PricingView` 逐字段 |
-| `topology` | 拓扑三件套运营 + 下发契约端点(第四根管子) | ETag=内容哈希;官方厂商预设目录(`GET /admin/topology/presets`)供管理页一键回填 |
+| `pricing` | 渠道/价目运营与控制快照投影 | 对齐 muniu `admin.PricingView` 逐字段 |
+| `topology` | 拓扑三件套运营与控制快照投影 | ETag=内容哈希;官方厂商预设目录(`GET /admin/topology/presets`)供管理页一键回填 |
 | `ingest` | 计量接收 → 账本扣账 | 对齐 muniu `UsageRow` PascalCase 负载,服务身份 `control:usage` |
 | `security` | JWT + Spring Security(横切) | 无状态;`@AuthenticationPrincipal` 注入 uid |
 
 纪律:全库禁 public setter(工厂+意图方法);词汇统一(`*Service`=应用服务、
 `*Repository`=持久化端口);Modulith `verify()` 进 CI——跨模块依赖违规即红。
 
-## 与 muniu 的契约(四根管子)
+## 与 muniu 的契约
 
 | 契约 | 方向 | 形态 |
 |---|---|---|
-| 价目下发 | 锦官 → muniu 拉取 | `GET /control/v1/pricing` → `{"pricing":[PricingView]}`(input/multiplier 去尾零字符串) |
-| key 吊销 | 锦官 → muniu 拉取 | `GET /control/v1/key-revocations` → `{"version","revoked"}`(版本单调) |
+| 控制快照 | 锦官 → 已纳管服务拉取 | `GET /control/v1/snapshot`,按服务投影租户、权益、策略、价目、拓扑与吊销名单 |
 | 计量 ingest | muniu → 锦官推送 | `POST /ingest/usage` `{"source":"muniu","schema_version":1,"rows":[UsageRow]}`(⚠ Go 无 json tag,PascalCase)+ muniu 服务身份 `control:usage`;source 必须为 muniu |
-| 拓扑下发 | 锦官 → muniu 拉取 | `GET /control/v1/topology` → `TopologyPayload`(providers/model_routes/models;ETag 条件请求 304) |
 
-⚠ muniu 的两个拉取目前不带认证头(数据面现实),`/control/v1/*` 依赖部署网络
-隔离保护;为数据面增加拉取认证头是双方演进项(与采集面 `/actuator/prometheus` 合为一条,见下文「演进登记」)。ingest 已切服务身份(Keycloak `control:usage`;本地 pre-shared 仅回环),静态 ingest token 已退役。
+控制快照和 ingest 均使用服务身份(Keycloak;本地 pre-shared 仅回环),静态 ingest token 已退役。
+旧价目/吊销/拓扑匿名拉取入口已退役;木牛旧配置键会启动失败,统一改用 managed 控制快照。
 
-key 吊销下发已实现(2026-09-12):**终态吊销**(`key_revocations` append-only,
+key 吊销投影已实现(2026-09-12):**终态吊销**(`key_revocations` append-only,
 ADMIN `POST /admin/keys/{id}/revoke`,不可逆)+ **欠费停服**(`users.suspended_at`,
 ingest 余额不足自动置位、任何入账同事务自动清除——充值即恢复)合并为全量快照,
-版本经 `sync_watermarks` 与状态变更同事务单调递增;重绑已吊销 key 返回 409。
+水位经 `sync_watermarks` 与状态变更同事务单调递增,控制快照按最新名单下发;重绑已吊销 key 返回 409。
 
 待结算恢复已实现(2026-10-02,openspec `recover-pending-usage-settlement`):
 计量行的接收与结算责任分离——`POST /ingest/usage` 的 2xx 表示该批用量已**可靠落库**

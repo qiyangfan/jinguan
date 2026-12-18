@@ -1,13 +1,13 @@
 # control-plane-contracts Specification
 
 ## Purpose
-本 capability 钉死锦官与 muniu 之间四根跨仓管子(价目下发/key 吊销快照/用量上报/拓扑下发)的契约单源:`contracts/control-plane.md` 登记表回答一切契约问答,字段级一致性由聚合层 `scripts/contract-consistency.sh` 机器比对背书,防止双端字段名/单位/形态单边漂移。
+本 capability 钉死锦官与 muniu 之间控制快照与计量上报的跨仓契约单源:`contracts/control-plane.md` 登记表回答一切契约问答,字段级一致性由聚合层 `scripts/contract-consistency.sh` 机器比对背书,防止双端字段名/单位/形态单边漂移。
 
 ## Requirements
 
 ### Requirement: 契约登记单源
 
-四根跨仓管子(价目下发/key 吊销快照/用量上报/拓扑下发)必须 (MUST) 在 `contracts/control-plane.md` 逐根登记:端点、方向、形态权威方、字段清单、金额单位、双端实现锚点、当前状态;`/control/v1/*` 三管子的形态权威为本仓 `openapi.json` 对应路径(CI 漂移门禁背书),ingest 行形态权威为 muniu `UsageRow` JSON 序列化(产生方为准)。登记表是跨仓契约问答的唯一事实源。
+控制快照/命令/注册/事件与计量上报必须 (MUST) 在 `contracts/control-plane.md` 逐根登记:端点、方向、形态权威方、字段清单、金额单位、双端实现锚点、当前状态;锦官出站控制 API 形态权威为本仓 `openapi.json` 对应路径(CI 漂移门禁背书),ingest 行形态权威为 muniu `UsageRow` JSON 序列化(产生方为准)。登记表是跨仓契约问答的唯一事实源。
 
 #### Scenario: 契约问答可单源回答
 - **WHEN** 任一仓要变更某管子的字段或形态

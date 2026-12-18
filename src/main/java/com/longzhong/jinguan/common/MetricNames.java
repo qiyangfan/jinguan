@@ -14,9 +14,6 @@ public final class MetricNames {
   /** 支付订单状态事件。 */
   public static final String PAYMENT_ORDERS = "jinguan.payment.orders";
 
-  /** 下发端点拉取结果。 */
-  public static final String CONTROL_PULL = "jinguan.control.pull";
-
   /** 已过期订单收敛总数。 */
   public static final String PAYMENT_EXPIRY_CONVERGED = "jinguan.payment.expiry.converged";
 
@@ -30,7 +27,6 @@ public final class MetricNames {
   public static final String TAG_OUTCOME = "outcome";
   public static final String TAG_KIND = "kind";
   public static final String TAG_EVENT = "event";
-  public static final String TAG_PIPE = "pipe";
 
   // ---- 标签值(封闭枚举) ----
   public static final String OUTCOME_APPLIED = "applied";
@@ -41,18 +37,11 @@ public final class MetricNames {
   public static final String OUTCOME_SKIPPED_UNBOUND = "skipped_unbound";
   public static final String OUTCOME_SKIPPED_FREE = "skipped_free";
   public static final String OUTCOME_SKIPPED_INSUFFICIENT = "skipped_insufficient";
-  public static final String OUTCOME_FULL = "full";
-  public static final String OUTCOME_NOT_MODIFIED = "not_modified";
-
   public static final String KIND_CREDIT = "credit";
   public static final String KIND_DEBIT = "debit";
 
   public static final String EVENT_CREATED = "created";
   public static final String EVENT_PAID = "paid";
-
-  public static final String PIPE_PRICING = "pricing";
-  public static final String PIPE_KEY_REVOCATIONS = "key_revocations";
-  public static final String PIPE_TOPOLOGY = "topology";
 
   /** 账本指标使用的标签键。 */
   public static final List<String> WALLET_TAG_KEYS = List.of("application", TAG_KIND, TAG_OUTCOME);
@@ -75,10 +64,6 @@ public final class MetricNames {
           OUTCOME_REJECTED_CONFLICT);
 
   public static final List<String> PAYMENT_ORDER_EVENTS = List.of(EVENT_CREATED, EVENT_PAID);
-
-  /** 下发端点的完整响应与未修改响应。 */
-  public static final List<String> CONTROL_PULL_OUTCOMES =
-      List.of(OUTCOME_FULL, OUTCOME_NOT_MODIFIED);
 
   private MetricNames() {}
 }

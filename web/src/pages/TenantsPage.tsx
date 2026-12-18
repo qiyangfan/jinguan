@@ -29,9 +29,13 @@ import {
   createTenant,
   fetchTenants,
   type TenantView,
+  updateTenant,
 } from "@/lib/control-api";
 
 const ROLES = ["OWNER", "ADMIN", "MEMBER"];
+const KONGMING_ADMIN_URL = (
+  import.meta.env.VITE_KONGMING_ADMIN_URL || "http://localhost:5174"
+).replace(/\/+$/, "");
 
 type TenantAction =
   | { kind: "enable" | "disable"; tenant: TenantView }
@@ -44,9 +48,11 @@ export default function TenantsPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+  const [renameTenant, setRenameTenant] = useState<TenantView | null>(null);
   const [memberFor, setMemberFor] = useState<TenantView | null>(null);
   const [action, setAction] = useState<TenantAction | null>(null);
   const [draft, setDraft] = useState({ tenantKey: "", name: "", reason: "" });
+  const [renameDraft, setRenameDraft] = useState({ name: "", reason: "" });
   const [memberDraft, setMemberDraft] = useState({ subject: "", role: "MEMBER", reason: "" });
   const [roleDraft, setRoleDraft] = useState<Record<string, string>>({});
 
@@ -67,6 +73,19 @@ export default function TenantsPage() {
       setCreateOpen(false);
       setDraft({ tenantKey: "", name: "", reason: "" });
       succeed("租户已创建");
+    },
+    onError: fail,
+  });
+
+  const rename = useMutation({
+    mutationFn: () => {
+      if (!renameTenant) throw new Error("没有待编辑的租户");
+      return updateTenant(renameTenant.id, renameDraft.name, renameDraft.reason);
+    },
+    onSuccess: () => {
+      setRenameTenant(null);
+      setRenameDraft({ name: "", reason: "" });
+      succeed("租户已更新");
     },
     onError: fail,
   });
@@ -122,9 +141,21 @@ export default function TenantsPage() {
         title="租户与成员"
         description="锦官是租户/成员/粗角色的唯一写者；团队与细权限留在服务域。"
         actions={
-          <Button onClick={() => setCreateOpen(true)} className="min-h-11 md:min-h-9">
-            新建租户
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" className="min-h-11 md:min-h-9">
+              <a href={`${KONGMING_ADMIN_URL}/teams`} target="_blank" rel="noreferrer">
+                团队管理
+              </a>
+            </Button>
+            <Button asChild variant="outline" className="min-h-11 md:min-h-9">
+              <a href={`${KONGMING_ADMIN_URL}/depts`} target="_blank" rel="noreferrer">
+                部门管理
+              </a>
+            </Button>
+            <Button onClick={() => setCreateOpen(true)} className="min-h-11 md:min-h-9">
+              新建租户
+            </Button>
+          </div>
         }
       />
       <Feedback error={error} success={success} />
@@ -155,6 +186,16 @@ export default function TenantsPage() {
               ]}
               actions={
                 <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setRenameTenant(tenant);
+                      setRenameDraft({ name: tenant.name, reason: "" });
+                    }}
+                  >
+                    编辑租户
+                  </Button>
                   <Button variant="outline" size="sm" onClick={() => setMemberFor(tenant)}>
                     成员
                   </Button>
@@ -219,6 +260,47 @@ export default function TenantsPage() {
               id="tenant-reason"
               value={draft.reason}
               onChange={(event) => setDraft({ ...draft, reason: event.target.value })}
+              maxLength={512}
+            />
+          </div>
+        </FormSheet>
+      ) : null}
+
+      {renameTenant ? (
+        <FormSheet
+          title={`编辑租户 · ${renameTenant.tenantKey}`}
+          description="只修改显示名称；原因会写入审计。"
+          onClose={() => setRenameTenant(null)}
+          footer={
+            <>
+              <Button variant="outline" onClick={() => setRenameTenant(null)}>
+                取消
+              </Button>
+              <Button
+                disabled={
+                  rename.isPending || !renameDraft.name.trim() || !renameDraft.reason.trim()
+                }
+                onClick={() => rename.mutate()}
+              >
+                {rename.isPending ? "保存中…" : "保存"}
+              </Button>
+            </>
+          }
+        >
+          <div className="grid gap-2">
+            <Label htmlFor="tenant-rename-name">名称</Label>
+            <Input
+              id="tenant-rename-name"
+              value={renameDraft.name}
+              onChange={(event) => setRenameDraft({ ...renameDraft, name: event.target.value })}
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="tenant-rename-reason">原因（必填）</Label>
+            <Input
+              id="tenant-rename-reason"
+              value={renameDraft.reason}
+              onChange={(event) => setRenameDraft({ ...renameDraft, reason: event.target.value })}
               maxLength={512}
             />
           </div>

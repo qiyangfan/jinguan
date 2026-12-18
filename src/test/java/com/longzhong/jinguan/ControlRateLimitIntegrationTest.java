@@ -1,8 +1,19 @@
 package com.longzhong.jinguan;
 
+import com.longzhong.jinguan.alerts.ControlRateLimitFilter;
+import com.longzhong.jinguan.common.ControlExceptionHandler;
+import com.longzhong.jinguan.common.UpstreamTimeoutException;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import java.io.IOException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -11,11 +22,17 @@ import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 /** 控制面抗滥用与调度器租约:429/Retry-After、413、单实例租约。 */
 @org.springframework.boot.test.context.SpringBootTest
@@ -36,22 +53,45 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
     })
 // 断言集中在 ControlTestSupport.expect*;限流按固定测试 IP 分桶。
 @SuppressWarnings({
+  "PMD.ExcessiveImports",
+  "PMD.TooManyMethods",
+  "PMD.DoNotUseThreads",
   "PMD.UnitTestShouldIncludeAssert",
   "PMD.AvoidUsingHardCodedIP",
   "PMD.AvoidDuplicateLiterals"
 })
 class ControlRateLimitIntegrationTest extends ControlTestSupport {
 
+  @RestController
+  static class TimeoutController {
+
+    @GetMapping("/admin/test/upstream-timeout")
+    String timeout() {
+      throw new UpstreamTimeoutException("上游读取超时");
+    }
+  }
+
   @Autowired JdbcTemplate jdbc;
   @Autowired com.longzhong.jinguan.lease.SchedulerLeaseRepository leaseRepository;
   @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
   @Autowired com.longzhong.jinguan.lease.LeaseService leaseService;
+  @Autowired com.longzhong.jinguan.audit.AuditRecorder auditRecorder;
+  @Autowired tools.jackson.databind.ObjectMapper objectMapper;
 
   String adminToken;
+
+  ExecutorService executor;
 
   @BeforeAll
   void login() {
     adminToken = issue("limit-admin", "ADMIN").access();
+  }
+
+  @AfterEach
+  void stopExecutor() {
+    if (executor != null) {
+      executor.shutdownNow();
+    }
   }
 
   @Test
@@ -111,6 +151,68 @@ class ControlRateLimitIntegrationTest extends ControlTestSupport {
         Timestamp.from(Instant.now().minusSeconds(10)));
     expectTrue(secondOwner.tryAcquire("test-lease", Duration.ofMinutes(5)), "过期租约应可被抢占");
     expectStatus(200, getFrom("/admin/audit-events", "10.9.9.10"));
+  }
+
+  @Test
+  @Order(5)
+  void upstreamTimeoutReturns504WithRetryAfter() throws Exception {
+    MockMvc standalone =
+        MockMvcBuilders.standaloneSetup(new TimeoutController())
+            .setControllerAdvice(new ControlExceptionHandler())
+            .build();
+    MvcResult timeout =
+        standalone.perform(MockMvcRequestBuilders.get("/admin/test/upstream-timeout")).andReturn();
+    expectStatus(504, timeout);
+    expectTrue("60".equals(timeout.getResponse().getHeader("Retry-After")), "504 必须带 Retry-After");
+  }
+
+  @Test
+  @Order(6)
+  void concurrentControlRequestsAreBoundedPerBucket() throws Exception {
+    ControlRateLimitFilter filter =
+        new ControlRateLimitFilter(objectMapper, auditRecorder, 100, 1, false);
+    CountDownLatch entered = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    executor = Executors.newSingleThreadExecutor();
+
+    FilterChain blocking =
+        (request, response) -> {
+          entered.countDown();
+          try {
+            if (!release.await(5, TimeUnit.SECONDS)) {
+              throw new ServletException("并发测试等待超时");
+            }
+          } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ServletException("并发测试等待被打断", e);
+          }
+        };
+    executor.submit(
+        () -> {
+          try {
+            filter.doFilter(newRequest("10.9.9.20"), new MockHttpServletResponse(), blocking);
+          } catch (ServletException | IOException e) {
+            throw new IllegalStateException("首个并发请求失败", e);
+          }
+        });
+    expectTrue(entered.await(5, TimeUnit.SECONDS), "首个请求应进入业务链");
+
+    MockHttpServletResponse second = new MockHttpServletResponse();
+    filter.doFilter(newRequest("10.9.9.20"), second, (request, response) -> {});
+    expectStatus(429, second);
+    expectTrue("60".equals(second.getHeader("Retry-After")), "并发超限必须带 Retry-After");
+    release.countDown();
+  }
+
+  private MockHttpServletRequest newRequest(String remoteAddr) {
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/admin/audit-events");
+    request.setRemoteAddr(remoteAddr);
+    return request;
+  }
+
+  private void expectStatus(int expected, MockHttpServletResponse response) {
+    expectTrue(
+        expected == response.getStatus(), "状态应为 " + expected + ", 实际 " + response.getStatus());
   }
 
   private MvcResult getFrom(String path, String remoteAddr) throws Exception {

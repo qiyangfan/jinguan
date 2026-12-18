@@ -1,4 +1,4 @@
-/* 价目管理 API 和 muniu 下发契约。 */
+/* 价目管理 API。 */
 
 import { client, unwrap } from "./api";
 import type { components } from "./api-types.gen";
@@ -23,10 +23,6 @@ export interface PricingView {
   updated_at: string;
 }
 
-export interface PricingEnvelope {
-  pricing: PricingView[];
-}
-
 export function adminList(): Promise<PricingView[]> {
   return unwrap(client.GET("/admin/pricing"));
 }
@@ -37,9 +33,4 @@ export function upsert(alias: string, cmd: PricingUpsert): Promise<void> {
 
 export function remove(alias: string): Promise<void> {
   return unwrap(client.DELETE("/admin/pricing/{alias}", { params: { path: { alias } } }));
-}
-
-/** 控制面下发端点。 */
-export function ingressList(): Promise<PricingEnvelope> {
-  return unwrap(client.GET("/control/v1/pricing"));
 }
