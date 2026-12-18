@@ -439,8 +439,9 @@ class ControlPlaneFlowIntegrationTest extends ControlTestSupport {
     MvcResult directory = adminGet(adminToken, "/admin/service-identities");
     expectStatus(200, directory);
     expectTextContains(directory, "kongming-control");
+    expectTextContains(directory, "fujie-control");
     expectNotContains(directory, "secret");
     expectNotContains(directory, "token");
-    assertEquals(4, body(directory).size(), "目录应含四个方向性 client");
+    assertEquals(5, body(directory).size(), "目录应含五个方向性 client(含 fujie-control)");
   }
 }
