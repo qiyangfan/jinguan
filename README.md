@@ -89,7 +89,7 @@ React 19 + Vite 8(Rolldown)+ TypeScript 6 + Tailwind 4 + openapi-fetch(类型化
 
 `GET /actuator/prometheus`(与业务同端口;暴露面白名单只含 `health` 与 `prometheus`,`env`/`configprops`
 一类可读配置的端点不注册)。指标词汇表、计数点与告警判据见
-[docs/design/ops-metrics.md](docs/design/ops-metrics.md):账本写入、计量行归宿、支付状态机、三根拉取型管子的活性。
+[docs/design/ops-metrics.md](docs/design/ops-metrics.md):账本写入、计量行归宿、支付状态机。
 指标只管趋势与告警,逐笔读数走账本历史与用量明细端点。
 
 ## 演进登记
@@ -99,11 +99,11 @@ React 19 + Vite 8(Rolldown)+ TypeScript 6 + Tailwind 4 + openapi-fetch(类型化
 - Event Publication Registry(事件持久化+重放):当前支付入账为同事务强一致;
   规模化后切换持久化事件实现最终一致。
 - 收款维持 Mock(2026-10-02 owner 终态裁决,无限期):真实 PSP 不排期、不评审;`PaymentProvider` 出站端口契约保留,重启条件 = owner 明确立项(出现真实收款需求),此前任何会话不得将其列为待办或开放项。本轮待结算恢复与 Key ID 绑定亦按此边界不接真实渠道。
-- 采集面认证头与 muniu 拉取认证头(**同一演进项,2026-10-02 终态登记**)、key 代签(自校验 key 联动 ADR-0006):`/control/v1/*` 与
-  `/actuator/prometheus` 当前同信任前提——匿名可读 + 部署网络隔离(compose 绑定 `127.0.0.1:8090`)。
-  **裁决:当前单主机回环形态下不构成现实风险,本条不排期、不反复评审**;硬触发条件 = 多主机/跨网段部署
-  (拉取或采集跨信任域)立项时,双方(本仓 + muniu cluster 侧消费方)联合 change 一并落地,含 muniu 侧拉取认证头
-  配置与既有 cluster 部署样例迁移。
+- key 代签(自校验 key 联动 ADR-0006):待立项。
+- 采集面暴露(2026-12-18 收口改版):旧数据面拉取端点(价目/吊销/拓扑)已全量退役,`/control/v1/*` 一律服务身份认证,
+  原「muniu 拉取认证头」演进项随之销项;`/actuator/prometheus` 维持匿名可读 + 部署网络隔离(compose 绑定
+  `127.0.0.1:8090`)。**裁决:当前单主机回环形态下不构成现实风险,本条不排期、不反复评审**;硬触发条件 =
+  多主机/跨网段部署立项时,先落地采集面入口隔离或认证。
 - 集群化:per-user JVM 条带锁 → 账本行锁/分布式锁。
 - 工具链跟进(2026-10-18 upgrade-tech-stack 后存量):PG 18(待 Boot 管理 Flyway 对 18 的支持矩阵核验)、
   TypeScript 7(待 7.1 稳定编程 API + typescript-eslint 完整适配,当前 6.0.3 桥接)、Node 26(2027 观察)、
