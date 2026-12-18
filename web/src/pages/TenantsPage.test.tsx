@@ -38,10 +38,7 @@ describe("TenantsPage", () => {
     renderWithQuery(<TenantsPage />);
 
     const link = await screen.findByRole("link", { name: "服务管理台" });
-    expect(link).toHaveAttribute(
-      "href",
-      "https://km.example.internal/admin?tenant=kongming_prod",
-    );
+    expect(link).toHaveAttribute("href", "https://km.example.internal/admin?tenant=kongming_prod");
     expect(link).toHaveAttribute("target", "_blank");
   });
 

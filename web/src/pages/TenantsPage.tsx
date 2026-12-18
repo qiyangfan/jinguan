@@ -150,49 +150,49 @@ export default function TenantsPage() {
                 )}`
               : null;
             return (
-            <EntityCard
-              key={tenant.id}
-              title={tenant.name}
-              subtitle={tenant.tenantKey}
-              badge={<StatusBadge meta={TENANT_STATUS} value={tenant.status} />}
-              rows={[
-                { label: "成员", value: `${tenant.members?.length ?? 0} 人` },
-                {
-                  label: "成员列表",
-                  value:
-                    tenant.members
-                      ?.map((member) => `${member.subject}(${member.role})`)
-                      .join("、") || "—",
-                },
-                { label: "更新", value: tenant.updatedAt ?? "—" },
-              ]}
-              actions={
-                <>
-                  {consoleHref ? (
-                    <Button variant="outline" size="sm" asChild>
-                      <a href={consoleHref} target="_blank" rel="noreferrer">
-                        服务管理台
-                      </a>
+              <EntityCard
+                key={tenant.id}
+                title={tenant.name}
+                subtitle={tenant.tenantKey}
+                badge={<StatusBadge meta={TENANT_STATUS} value={tenant.status} />}
+                rows={[
+                  { label: "成员", value: `${tenant.members?.length ?? 0} 人` },
+                  {
+                    label: "成员列表",
+                    value:
+                      tenant.members
+                        ?.map((member) => `${member.subject}(${member.role})`)
+                        .join("、") || "—",
+                  },
+                  { label: "更新", value: tenant.updatedAt ?? "—" },
+                ]}
+                actions={
+                  <>
+                    {consoleHref ? (
+                      <Button variant="outline" size="sm" asChild>
+                        <a href={consoleHref} target="_blank" rel="noreferrer">
+                          服务管理台
+                        </a>
+                      </Button>
+                    ) : null}
+                    <Button variant="outline" size="sm" onClick={() => setMemberFor(tenant)}>
+                      成员
                     </Button>
-                  ) : null}
-                  <Button variant="outline" size="sm" onClick={() => setMemberFor(tenant)}>
-                    成员
-                  </Button>
-                  <Button
-                    variant={tenant.status === "ACTIVE" ? "outline" : "secondary"}
-                    size="sm"
-                    onClick={() =>
-                      setAction({
-                        kind: tenant.status === "ACTIVE" ? "disable" : "enable",
-                        tenant,
-                      })
-                    }
-                  >
-                    {tenant.status === "ACTIVE" ? "停用" : "启用"}
-                  </Button>
-                </>
-              }
-            />
+                    <Button
+                      variant={tenant.status === "ACTIVE" ? "outline" : "secondary"}
+                      size="sm"
+                      onClick={() =>
+                        setAction({
+                          kind: tenant.status === "ACTIVE" ? "disable" : "enable",
+                          tenant,
+                        })
+                      }
+                    >
+                      {tenant.status === "ACTIVE" ? "停用" : "启用"}
+                    </Button>
+                  </>
+                }
+              />
             );
           })
         }

@@ -138,10 +138,12 @@ class ManagedServiceIdentityIntegrationTest {
   void tamperedTokenIsRejectedWith401() throws Exception {
     String fujieToken =
         mint(KeycloakContainerSupport.FUJIE_CLIENT, KeycloakContainerSupport.FUJIE_SECRET);
-    // 翻签名中段字符:末位 base64url 字符可能只编码填充位,翻它不保证字节变化。
+    // 翻签名首字符:末位 base64url 字符可能只编码填充位,翻它不保证字节变化;首字符必改变字节 0。
+    // 翻转值必须按被替换位自身取反,否则与原字符撞车时篡改退化为空操作,签名未变会被放行。
     String[] parts = fujieToken.split("\\.");
-    char flipped = parts[2].charAt(8) == 'A' ? 'B' : 'A';
+    char flipped = parts[2].charAt(0) == 'A' ? 'B' : 'A';
     String tampered = parts[0] + "." + parts[1] + "." + flipped + parts[2].substring(1);
+    assertNotEquals(fujieToken, tampered);
     mockMvc
         .perform(
             post(REGISTER_PATH)
