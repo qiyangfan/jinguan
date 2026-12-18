@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, RefreshCw, Trash2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 
 import { BottomSheetContent } from "@/components/bottom-sheet-dialog";
 import { ErrorAlert } from "@/components/error-alert";
@@ -286,6 +286,7 @@ export default function TopologyPage() {
   const [dirty, setDirty] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [etag, setEtag] = useState("");
+  const draftRevision = useRef(0);
 
   const [edit, setEdit] = useState<ProviderEdit | null>(null);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete>(null);
@@ -301,24 +302,27 @@ export default function TopologyPage() {
   }
 
   function mutate(fn: (d: Draft) => Draft) {
+    draftRevision.current += 1;
     setDraft((prev) => (prev ? fn(prev) : prev));
     setDirty(true);
     setSaveError("");
   }
 
   const save = useMutation({
-    mutationFn: () => {
-      const err = validateDraft(draft as Draft);
+    mutationFn: ({ submittedDraft }: { submittedDraft: Draft; revision: number }) => {
+      const err = validateDraft(submittedDraft);
       if (err !== "") {
         throw new Error(err);
       }
-      return saveTopology(toPayload(draft as Draft));
+      return saveTopology(toPayload(submittedDraft));
     },
-    onSuccess: (newEtag) => {
+    onSuccess: (newEtag, submitted) => {
       setEtag(newEtag);
-      setDirty(false);
       setSaveError("");
-      void queryClient.invalidateQueries({ queryKey: ["topology"] });
+      if (draftRevision.current === submitted.revision) {
+        setDirty(false);
+        void queryClient.invalidateQueries({ queryKey: ["topology"] });
+      }
     },
     onError: (err) => {
       setSaveError(errorDetail(err));
@@ -884,7 +888,9 @@ export default function TopologyPage() {
       <div className="flex items-center gap-3">
         <Button
           className="h-11 px-6 md:h-9 md:px-4"
-          onClick={() => save.mutate()}
+          onClick={() =>
+            draft && save.mutate({ submittedDraft: draft, revision: draftRevision.current })
+          }
           disabled={save.isPending || !dirty}
         >
           {save.isPending ? "保存中…" : "保存整包拓扑"}

@@ -3,32 +3,34 @@ package com.longzhong.jinguan.alerts;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.security.JwtAuthFilter;
+import com.longzhong.jinguan.security.SecurityFilterChainCustomizer;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.ObjectMapper;
 
-/** 控制面限流:per-service/tenant/IP 固定窗口;超限 429 + Retry-After,并记录审计。 */
+/** 控制面限流:已认证主体与来源 IP 固定窗口;超限 429 + Retry-After,并记录审计。 */
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE + 20)
-public class ControlRateLimitFilter extends OncePerRequestFilter {
+public class ControlRateLimitFilter extends OncePerRequestFilter
+    implements SecurityFilterChainCustomizer {
 
   private static final Logger log = LoggerFactory.getLogger(ControlRateLimitFilter.class);
   private static final long WINDOW_SECONDS = 60;
@@ -56,6 +58,12 @@ public class ControlRateLimitFilter extends OncePerRequestFilter {
             .build();
   }
 
+  /** 认证后执行限流，避免读取未校验的请求身份。 */
+  @Override
+  public void customize(HttpSecurity http) {
+    http.addFilterAfter(this, JwtAuthFilter.class);
+  }
+
   @Override
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -64,9 +72,13 @@ public class ControlRateLimitFilter extends OncePerRequestFilter {
       chain.doFilter(request, response);
       return;
     }
-    String bucket = bucketKey(request);
-    AtomicLong counter = counters.get(bucket, key -> new AtomicLong());
-    if (counter.incrementAndGet() > perMinute) {
+    String limitedBucket = null;
+    for (String bucket : bucketKeys(request)) {
+      if (incrementCounter(bucket) > perMinute && limitedBucket == null) {
+        limitedBucket = bucket;
+      }
+    }
+    if (limitedBucket != null) {
       response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
       response.setHeader("Retry-After", Long.toString(WINDOW_SECONDS));
       response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
@@ -78,7 +90,7 @@ public class ControlRateLimitFilter extends OncePerRequestFilter {
             AuditActor.system(),
             AuditActions.RATE_LIMITED,
             "rate-limit",
-            bucket,
+            limitedBucket,
             null,
             null,
             Map.of("path", request.getRequestURI(), "limit", perMinute),
@@ -91,6 +103,11 @@ public class ControlRateLimitFilter extends OncePerRequestFilter {
     chain.doFilter(request, response);
   }
 
+  /** 增加指定限流桶的请求计数并返回新值。 */
+  private long incrementCounter(String bucket) {
+    return counters.get(bucket, key -> new AtomicLong()).incrementAndGet();
+  }
+
   private static boolean applies(HttpServletRequest request) {
     String path = request.getRequestURI();
     return path.startsWith("/control/")
@@ -98,22 +115,16 @@ public class ControlRateLimitFilter extends OncePerRequestFilter {
         || path.startsWith("/admin/");
   }
 
-  private String bucketKey(HttpServletRequest request) {
+  private List<String> bucketKeys(HttpServletRequest request) {
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+    String ipBucket = "ip:" + clientIp(request);
     if (auth != null && auth.isAuthenticated()) {
       Object principal = auth.getPrincipal();
       if (principal instanceof com.longzhong.jinguan.security.JwtService.LoginUser user) {
-        return "user:" + user.subject();
-      }
-      if (principal != null) {
-        return "principal:" + principal;
+        return List.of("user:" + user.subject(), ipBucket);
       }
     }
-    String serviceId = request.getHeader("X-Service-Id");
-    if (serviceId != null && !serviceId.isBlank()) {
-      return "service:" + serviceId + ":" + clientIp(request);
-    }
-    return "ip:" + clientIp(request);
+    return List.of(ipBucket);
   }
 
   private String clientIp(HttpServletRequest request) {

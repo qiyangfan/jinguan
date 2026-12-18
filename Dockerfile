@@ -26,12 +26,15 @@ RUN mvn -B -q package -DskipTests
 # 阶段三：以非 root 用户运行应用。
 FROM docker.io/library/eclipse-temurin:25-jre@sha256:945247f9d092703e0c6be92243ef3c51640229e23ab34d353c8dcdc73e6cd4e6
 # 安装健康检查所需的 curl；基础镜像钉在固定版本号，系统组件的安全补丁在构建期随仓库升到当前版本。
+# 基础镜像随带 pebble(Canonical 服务管理器),本应用不使用;其内嵌 Go stdlib 的漏洞须 Ubuntu 重新
+# 构建才可升级(apt 升不到),直接移除收敛攻击面,基础镜像修复后可撤销。
 RUN sed -i -E 's#https?://(archive\.ubuntu\.com|security\.ubuntu\.com|ports\.ubuntu\.com|deb\.debian\.org)#https://mirrors.aliyun.com#g' \
       /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list 2>/dev/null || true \
     && apt-get update \
     && apt-get upgrade -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" \
     && apt-get install -y --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && rm -f /usr/bin/pebble
 RUN useradd --uid 1001 jinguan
 WORKDIR /app
 COPY --from=backend /app/target/jinguan-*.jar /app/app.jar

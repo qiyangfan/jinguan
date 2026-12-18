@@ -104,6 +104,11 @@ jinguan:
         service-id: muniu
         scopes: read
         environment: ${JINGUAN_SERVICE_ENV:local}
+      fujie-control:
+        service-id: fujie
+        # 最小权限起步:fujie 目前只消费注册;要扩快照/命令/用量时连同 realm client scope 一起加。
+        scopes: registry
+        environment: ${JINGUAN_SERVICE_ENV:local}
   registry:
     stale-after-seconds: ${JINGUAN_REGISTRY_STALE_SECONDS:90}
     retention-days: ${JINGUAN_REGISTRY_RETENTION_DAYS:7}
@@ -124,6 +129,9 @@ jinguan:
       per-minute: ${JINGUAN_CONTROL_RATE_LIMIT:600}
       trusted-proxy: ${JINGUAN_TRUSTED_PROXY:false}
     max-request-bytes: ${JINGUAN_CONTROL_MAX_REQUEST_BYTES:1048576}
+  console:
+    # 服务管理台地址由部署注入;租户页按 ?tenant=<tenantKey> 跳转,未配置即不渲染入口。
+    service-console-url: ${JINGUAN_SERVICE_CONSOLE_URL:}
   services:
     read:
       # service_id → base_url 静态映射;缺省显示未知,不做服务发现。

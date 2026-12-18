@@ -27,6 +27,7 @@ import {
   changeMemberRole,
   changeTenantEnabled,
   createTenant,
+  fetchConsoleConfig,
   fetchTenants,
   type TenantView,
 } from "@/lib/control-api";
@@ -41,6 +42,10 @@ type TenantAction =
 export default function TenantsPage() {
   const queryClient = useQueryClient();
   const tenants = useQuery({ queryKey: ["control", "tenants"], queryFn: fetchTenants });
+  const consoleConfig = useQuery({
+    queryKey: ["control", "console-config"],
+    queryFn: fetchConsoleConfig,
+  });
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
@@ -115,6 +120,7 @@ export default function TenantsPage() {
   });
 
   const memberTenant = tenants.data?.find((tenant) => tenant.id === memberFor?.id);
+  const consoleUrl = consoleConfig.data?.serviceConsoleUrl ?? "";
 
   return (
     <div className="space-y-4">
@@ -136,44 +142,59 @@ export default function TenantsPage() {
         emptyDescription="创建第一个租户后即可绑定套餐与开通服务。"
       >
         {(items) =>
-          items.map((tenant) => (
-            <EntityCard
-              key={tenant.id}
-              title={tenant.name}
-              subtitle={tenant.tenantKey}
-              badge={<StatusBadge meta={TENANT_STATUS} value={tenant.status} />}
-              rows={[
-                { label: "成员", value: `${tenant.members?.length ?? 0} 人` },
-                {
-                  label: "成员列表",
-                  value:
-                    tenant.members
-                      ?.map((member) => `${member.subject}(${member.role})`)
-                      .join("、") || "—",
-                },
-                { label: "更新", value: tenant.updatedAt ?? "—" },
-              ]}
-              actions={
-                <>
-                  <Button variant="outline" size="sm" onClick={() => setMemberFor(tenant)}>
-                    成员
-                  </Button>
-                  <Button
-                    variant={tenant.status === "ACTIVE" ? "outline" : "secondary"}
-                    size="sm"
-                    onClick={() =>
-                      setAction({
-                        kind: tenant.status === "ACTIVE" ? "disable" : "enable",
-                        tenant,
-                      })
-                    }
-                  >
-                    {tenant.status === "ACTIVE" ? "停用" : "启用"}
-                  </Button>
-                </>
-              }
-            />
-          ))
+          items.map((tenant) => {
+            // 跳转约定:部署注入的服务管理台地址追加 ?tenant=<锦官租户Key>;未配置即安静隐藏入口。
+            const consoleHref = consoleUrl
+              ? `${consoleUrl}${consoleUrl.includes("?") ? "&" : "?"}tenant=${encodeURIComponent(
+                  tenant.tenantKey,
+                )}`
+              : null;
+            return (
+              <EntityCard
+                key={tenant.id}
+                title={tenant.name}
+                subtitle={tenant.tenantKey}
+                badge={<StatusBadge meta={TENANT_STATUS} value={tenant.status} />}
+                rows={[
+                  { label: "成员", value: `${tenant.members?.length ?? 0} 人` },
+                  {
+                    label: "成员列表",
+                    value:
+                      tenant.members
+                        ?.map((member) => `${member.subject}(${member.role})`)
+                        .join("、") || "—",
+                  },
+                  { label: "更新", value: tenant.updatedAt ?? "—" },
+                ]}
+                actions={
+                  <>
+                    {consoleHref ? (
+                      <Button variant="outline" size="sm" asChild>
+                        <a href={consoleHref} target="_blank" rel="noreferrer">
+                          服务管理台
+                        </a>
+                      </Button>
+                    ) : null}
+                    <Button variant="outline" size="sm" onClick={() => setMemberFor(tenant)}>
+                      成员
+                    </Button>
+                    <Button
+                      variant={tenant.status === "ACTIVE" ? "outline" : "secondary"}
+                      size="sm"
+                      onClick={() =>
+                        setAction({
+                          kind: tenant.status === "ACTIVE" ? "disable" : "enable",
+                          tenant,
+                        })
+                      }
+                    >
+                      {tenant.status === "ACTIVE" ? "停用" : "启用"}
+                    </Button>
+                  </>
+                }
+              />
+            );
+          })
         }
       </ControlList>
 

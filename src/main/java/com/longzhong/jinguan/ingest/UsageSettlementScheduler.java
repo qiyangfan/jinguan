@@ -2,7 +2,6 @@ package com.longzhong.jinguan.ingest;
 
 import com.longzhong.jinguan.common.IdempotencyConflictException;
 import com.longzhong.jinguan.common.InsufficientFundsException;
-import com.longzhong.jinguan.wallet.WalletService;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,19 +17,19 @@ public class UsageSettlementScheduler {
 
   private final UsageRecordRepository records;
   private final UsageRecordService usageService;
-  private final WalletService wallet;
+  private final UsageSettlementService settlements;
   private final int maxUsers;
   private final int maxRows;
 
   public UsageSettlementScheduler(
       UsageRecordRepository records,
       UsageRecordService usageService,
-      WalletService wallet,
+      UsageSettlementService settlements,
       @Value("${jinguan.settlement.max-users:100}") int maxUsers,
       @Value("${jinguan.settlement.max-rows-per-user:100}") int maxRows) {
     this.records = records;
     this.usageService = usageService;
-    this.wallet = wallet;
+    this.settlements = settlements;
     this.maxUsers = maxUsers;
     this.maxRows = maxRows;
   }
@@ -79,13 +78,11 @@ public class UsageSettlementScheduler {
     usageService.bumpRecoveryAttempt(row.getUsageId());
     try {
       var result =
-          wallet.debit(
+          settlements.debitUsage(
               row.getSubject(),
               row.getCostCredits(),
-              WalletService.REASON_USAGE,
-              IngestService.usageRefId(row.getUsageId()),
-              "用量结算 " + row.getModelAlias(),
-              null);
+              row.getUsageId(),
+              "用量结算 " + row.getModelAlias());
       usageService.applySettlementOutcome(
           row.getUsageId(),
           result.replayed()
@@ -103,7 +100,7 @@ public class UsageSettlementScheduler {
           "待结算行幂等冲突: usageId={} subject={} refId={}",
           row.getUsageId(),
           row.getSubject(),
-          IngestService.usageRefId(row.getUsageId()),
+          UsageSettlementService.usageRefId(row.getUsageId()),
           e);
       return RowOutcome.FAILED;
     } catch (RuntimeException e) {

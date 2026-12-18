@@ -1,7 +1,13 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fetchPresets, fetchTopology, type TopologyPayload } from "@/lib/topology-api";
+import {
+  fetchPresets,
+  fetchTopology,
+  saveTopology,
+  type TopologyPayload,
+} from "@/lib/topology-api";
 import { renderWithQuery } from "@/test/render";
 
 import TopologyPage from "./TopologyPage";
@@ -27,7 +33,9 @@ const TOPOLOGY: TopologyPayload = {
       priority: 0,
     },
   ],
-  model_routes: {},
+  model_routes: {
+    "deepseek-chat": [{ provider: "deepseek", model: "deepseek-chat", priority: 0, weight: 1 }],
+  },
   models: [],
 };
 
@@ -51,5 +59,49 @@ describe("TopologyPage", () => {
     renderWithQuery(<TopologyPage />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("拓扑加载失败");
+  });
+
+  it("保存期间继续编辑时保留新草稿和未保存状态", async () => {
+    const user = userEvent.setup();
+    let resolveSave!: (etag: string) => void;
+    vi.mocked(saveTopology).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    renderWithQuery(<TopologyPage />);
+
+    await screen.findByText("供应商(1)");
+    await user.click(screen.getByRole("button", { name: "编辑 deepseek" }));
+    await user.clear(screen.getByLabelText("官方端点(Base URL)"));
+    await user.type(screen.getByLabelText("官方端点(Base URL)"), "https://api.deepseek.com/v1");
+    await user.click(screen.getByRole("button", { name: "保存修改" }));
+    await user.click(screen.getByRole("button", { name: "保存整包拓扑" }));
+
+    await user.click(screen.getByRole("button", { name: "编辑 deepseek" }));
+    await user.clear(screen.getByLabelText("官方端点(Base URL)"));
+    await user.type(screen.getByLabelText("官方端点(Base URL)"), "https://api.deepseek.com/v2");
+    await user.click(screen.getByRole("button", { name: "保存修改" }));
+    await waitFor(() => expect(saveTopology).toHaveBeenCalledTimes(1));
+    resolveSave("etag-saved");
+
+    expect(await screen.findByLabelText("存在未保存修改")).toBeInTheDocument();
+    expect(screen.getByText("https://api.deepseek.com/v2")).toBeInTheDocument();
+  });
+
+  it("没有并发编辑时保存成功会清除未保存状态", async () => {
+    const user = userEvent.setup();
+    vi.mocked(saveTopology).mockResolvedValue("etag-saved");
+    renderWithQuery(<TopologyPage />);
+
+    await screen.findByText("供应商(1)");
+    await user.click(screen.getByRole("button", { name: "编辑 deepseek" }));
+    await user.clear(screen.getByLabelText("官方端点(Base URL)"));
+    await user.type(screen.getByLabelText("官方端点(Base URL)"), "https://api.deepseek.com/v1");
+    await user.click(screen.getByRole("button", { name: "保存修改" }));
+    await user.click(screen.getByRole("button", { name: "保存整包拓扑" }));
+
+    await waitFor(() => expect(screen.queryByLabelText("存在未保存修改")).not.toBeInTheDocument());
   });
 });

@@ -17,10 +17,9 @@
 
 - [x] 2.1 workflow 触发为 `push: main` + `pull_request`,不加路径过滤(避免安全作业被路径裁剪跳过)。
       验证:`security.yml` 的 `on` 段与 ci.yml 并存且相互独立。
-- [ ] 2.2 推送后 GitHub Actions 实跑 `security` / `secrets` job 绿(需 push 授权;本批不提交不推送)。
+- [x] 2.2 推送后 GitHub Actions 实跑 `security` / `secrets` job 绿。
       验证:CI run 页面 `secrets` 步骤 EXIT 0。
-      阻塞(2026-11-23):已随 `ab8d729` 推送并触发;job 未启动即失败,
-      annotation="The job was not started because your account is locked due to a billing issue."
+      验证(2026-12-10):run `48472640424` 的 `secrets` job 成功。
 
 ## 3. 负向验收(等价 CI 命令)
 
@@ -34,8 +33,8 @@
 - [x] 4.1 在仓库 ruleset / branch protection 把 `secrets` 设为 required status check(共享设置,需仓管理员授权后执行)。
       验证(2026-11-23):`gh api repos/qiyangfan/jinguan/branches/main/protection` 的
       `required_status_checks.contexts` 已含 `secrets`(共 9 项)。
-- [ ] 4.2 required 生效后自证:在 PR 上提交一次泄漏样例,检查合并按钮被 `secrets` 拦截(负向验证后回滚)。
-      阻塞(2026-11-23):billing 锁定期间 `secrets` check 无法实跑,负向自证不成立;PR 样例另需推送授权。
+- [x] 4.2 required 生效后自证:在 PR 上提交一次泄漏样例,检查合并按钮被 `secrets` 拦截(负向验证后回滚)。
+      验证(2026-12-17):PR #25 的 `secrets` check 失败,合并状态为 BLOCKED;验收后关闭 PR 并删除临时分支。
 
 ## 5. openspec
 

@@ -33,7 +33,7 @@ Spring Boot + **Spring Modulith**(模块依赖 CI 门禁 + 模块间领域事件
 | 价目下发 | 锦官 → muniu 拉取 | `GET /control/v1/pricing` → `{"pricing":[PricingView]}`(input/multiplier 去尾零字符串) |
 | key 吊销 | 锦官 → muniu 拉取 | `GET /control/v1/key-revocations` → `{"version","revoked"}`(版本单调) |
 | 计量 ingest | muniu → 锦官推送 | `POST /ingest/usage` `{"source":"muniu","schema_version":1,"rows":[UsageRow]}`(⚠ Go 无 json tag,PascalCase)+ muniu 服务身份 `control:usage`;source 必须为 muniu |
-| 拓扑下发 | 锦官 → muniu 拉取 | `GET /control/v1/topology` → `TopologyPayload`(providers/model_routes/models;ETag 条件请求 304) |
+| 拓扑下发 | 锦官 → muniu 拉取 | 统一控制快照 `GET /control/v1/snapshot` 的 `topology` 节 → `TopologyPayload`(providers/model_routes/models;服务身份+签名,快照 ETag 条件请求 304) |
 
 ⚠ muniu 的两个拉取目前不带认证头(数据面现实),`/control/v1/*` 依赖部署网络
 隔离保护;为数据面增加拉取认证头是双方演进项(与采集面 `/actuator/prometheus` 合为一条,见下文「演进登记」)。ingest 已切服务身份(Keycloak `control:usage`;本地 pre-shared 仅回环),静态 ingest token 已退役。

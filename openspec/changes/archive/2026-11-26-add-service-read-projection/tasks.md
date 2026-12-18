@@ -20,6 +20,7 @@
 - [x] 3.2 审计断言。验证：普通列表不写审计；敏感详情/导出写审计；失败/拒绝可追责；无字段值。
 - [x] 3.3 契约与生成客户端。验证：OpenAPI/生成物无漂移；跨仓契约测试必跑（X-01）。
 - [ ] 3.4 Greenfield 重置：删除/禁用旧直连读路径。验证：无兼容/双轨，旧连接/旧端点不存在。
+      重裁(2026-12-17,owner 授权跨仓):服务侧旧路径删除已在服务仓工作区完成——kongming 未提交改动删除 `/service-read/{section}`(只留 `/service/v1/read-projection`),muniu 在途重构删除 `/service/v1/summary` 与 `topology_url` 退役键;待两仓各自提交落地后即可勾选,锦官侧无遗留。
 
 ## Workflow follow-up
 

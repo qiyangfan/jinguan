@@ -1,6 +1,7 @@
 package com.longzhong.jinguan.security;
 
 import jakarta.servlet.DispatcherType;
+import java.util.List;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,9 +20,12 @@ import org.springframework.security.web.authentication.www.BasicAuthenticationFi
 public class SecurityConfig {
 
   @Bean
-  public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthFilter jwtAuthFilter)
+  public SecurityFilterChain filterChain(
+      HttpSecurity http,
+      JwtAuthFilter jwtAuthFilter,
+      List<SecurityFilterChainCustomizer> customizers)
       throws Exception {
-    return http.csrf(AbstractHttpConfigurer::disable) // API 使用无状态 token 认证。
+    http.csrf(AbstractHttpConfigurer::disable) // API 使用无状态 token 认证。
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
             auth ->
@@ -64,10 +68,7 @@ public class SecurityConfig {
                     .permitAll()
                     // 历史数据面拉取端点仍按已登记契约匿名+网络隔离;新增控制端点一律服务身份认证。
                     .requestMatchers(
-                        HttpMethod.GET,
-                        "/control/v1/pricing",
-                        "/control/v1/key-revocations",
-                        "/control/v1/topology")
+                        HttpMethod.GET, "/control/v1/pricing", "/control/v1/key-revocations")
                     .permitAll()
                     // 新控制面服务入口:控制器内做服务身份(scope)认证。
                     .requestMatchers(
@@ -86,7 +87,8 @@ public class SecurityConfig {
                     .hasRole("ADMIN")
                     .anyRequest()
                     .authenticated())
-        .addFilterBefore(jwtAuthFilter, BasicAuthenticationFilter.class)
-        .build();
+        .addFilterBefore(jwtAuthFilter, BasicAuthenticationFilter.class);
+    customizers.forEach(customizer -> customizer.customize(http));
+    return http.build();
   }
 }

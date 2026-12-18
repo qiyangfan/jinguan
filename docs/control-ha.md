@@ -94,10 +94,13 @@ bash scripts/control-restore.sh /backup/jinguan-2026-11-27.dump.enc
 
 ## 4. 抗滥用
 
-- `/control/**`、`/ingest/**`、`/admin/**` 统一限流：per-service（`X-Service-Id` 或
-  principal）/租户/IP，固定 60s 窗口；超限 `429` + `Retry-After: 60` 并审计
-  `RATE_LIMITED`。
+- `/control/**`、`/ingest/**`、`/admin/**` 使用固定 60s 窗口：已认证用户按主体和来源
+  IP 分桶；服务身份在控制器内校验，限流器暂按来源 IP 分桶。限流器不信任尚未校验的
+  `X-Service-Id`，超限返回 `429` + `Retry-After: 60` 并审计 `RATE_LIMITED`。
+- 租户与已认证服务身份分桶尚未接入；当前没有可供限流器使用的可信租户上下文和服务主体。
 - 请求体上限 `JINGUAN_CONTROL_MAX_REQUEST_BYTES`（默认 1 MiB）→ `413`。
+- 并发上限尚未配置；入口 `504` 由反向代理或容器网关产生，需部署侧配置超时与
+  `Retry-After` 响应策略。
 - 出站只读投影超时 → 控制台显示 stale/unknown；不阻塞共享控制写。
 - 限流不影响服务热路径（服务按 last-known 运行，无需实时调用锦官）。
 

@@ -88,7 +88,9 @@ class OpsMetricsReachabilityTest {
                 + "outcome=\"rejected_conflict\"}",
             "jinguan_payment_orders_total{application=\"jinguan\",event=\"created\"}",
             "jinguan_control_pull_total{application=\"jinguan\",outcome=\"full\","
-                + "pipe=\"topology\"}");
+                + "pipe=\"pricing\"}",
+            "jinguan_control_pull_total{application=\"jinguan\",outcome=\"full\","
+                + "pipe=\"key_revocations\"}");
     for (String series : required) {
       assertTrue(body.contains(series), "启动期应预建零值序列,缺失:" + series);
     }

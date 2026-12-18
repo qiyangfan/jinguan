@@ -318,17 +318,9 @@ class OpsMetricsIntegrationTest extends OpsMetricsTestSupport {
             MetricNames.PIPE_KEY_REVOCATIONS,
             MetricNames.TAG_OUTCOME,
             MetricNames.OUTCOME_FULL);
-    final double topoFullBefore =
-        counter(
-            MetricNames.CONTROL_PULL,
-            MetricNames.TAG_PIPE,
-            MetricNames.PIPE_TOPOLOGY,
-            MetricNames.TAG_OUTCOME,
-            MetricNames.OUTCOME_FULL);
 
     mvc.perform(get("/control/v1/pricing"));
     mvc.perform(get("/control/v1/key-revocations"));
-    mvc.perform(get("/control/v1/topology"));
 
     Assertions.assertEquals(
         1.0,
@@ -352,65 +344,6 @@ class OpsMetricsIntegrationTest extends OpsMetricsTestSupport {
             - revocationsFullBefore,
         EPS,
         "吊销拉取应计一次 full");
-    Assertions.assertEquals(
-        1.0,
-        counter(
-                MetricNames.CONTROL_PULL,
-                MetricNames.TAG_PIPE,
-                MetricNames.PIPE_TOPOLOGY,
-                MetricNames.TAG_OUTCOME,
-                MetricNames.OUTCOME_FULL)
-            - topoFullBefore,
-        EPS,
-        "拓扑拉取应计一次 full");
-  }
-
-  @Test
-  @Order(5)
-  void topo304NotModifiedAndAdminReadNotCounted() throws Exception {
-    MvcResult topo = mvc.perform(get("/control/v1/topology")).andReturn();
-    String etag = topo.getResponse().getHeader("ETag");
-    Assertions.assertNotNull(etag, "topology 首响应应带 ETag");
-    final double notModifiedBefore =
-        counter(
-            MetricNames.CONTROL_PULL,
-            MetricNames.TAG_PIPE,
-            MetricNames.PIPE_TOPOLOGY,
-            MetricNames.TAG_OUTCOME,
-            MetricNames.OUTCOME_NOT_MODIFIED);
-    mvc.perform(get("/control/v1/topology").header("If-None-Match", etag));
-
-    Assertions.assertEquals(
-        1.0,
-        counter(
-                MetricNames.CONTROL_PULL,
-                MetricNames.TAG_PIPE,
-                MetricNames.PIPE_TOPOLOGY,
-                MetricNames.TAG_OUTCOME,
-                MetricNames.OUTCOME_NOT_MODIFIED)
-            - notModifiedBefore,
-        EPS,
-        "命中 If-None-Match 应计一次 not_modified");
-
-    // 管理端读取不计为数据面拉取。
-    double afterAdminRead =
-        counter(
-            MetricNames.CONTROL_PULL,
-            MetricNames.TAG_PIPE,
-            MetricNames.PIPE_TOPOLOGY,
-            MetricNames.TAG_OUTCOME,
-            MetricNames.OUTCOME_FULL);
-    mvc.perform(get("/admin/topology").header(AUTHORIZATION, BEARER + adminToken));
-    Assertions.assertEquals(
-        afterAdminRead,
-        counter(
-            MetricNames.CONTROL_PULL,
-            MetricNames.TAG_PIPE,
-            MetricNames.PIPE_TOPOLOGY,
-            MetricNames.TAG_OUTCOME,
-            MetricNames.OUTCOME_FULL),
-        EPS,
-        "管理页读取不得计入数据面拉取");
   }
 
   @Test
