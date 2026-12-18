@@ -21,5 +21,5 @@
 - [x] 4.1 `mvn -Dtest=ArchitectureTest test` exit 0（JDK 25）
 - [x] 4.2 web typecheck/lint/format/test（42）/build/e2e/size/dup 全绿
 - [x] 4.3 actionlint 通过
-- [ ] 4.4 推送后 CI 实跑（外部账单/授权）
-      重裁(2026-12-17):CI 仅在 main push/PR 触发——分支已推送但未开 PR;个人项目无外部账单约束,待 owner 一句授权即可由 agent 开 PR 实跑,无其他阻塞。
+- [x] 4.4 推送后 CI 实跑（外部账单/授权）
+      落地(2026-12-18,owner 授权):PR #26 CI 实跑全绿(backend/web/secrets/deps/lint/compliance/container/analyze×2),合并后 main push 再跑一轮;非必需的 CodeQL check 3 秒失败为独立配置问题,待查。
