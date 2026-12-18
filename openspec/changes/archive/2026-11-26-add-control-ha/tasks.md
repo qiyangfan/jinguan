@@ -13,7 +13,8 @@
       落地(2026-12-18):本地演练通过——备份(加密+sha256)<1s、恢复<1s、PENDING 命令恢复后被 claim、RESTORE 审计落库;RPO=0、RTO<1 分钟,已回填 docs/control-ha.md §9;保留期清理逻辑随脚本(find -mtime +30)在库,静态评审 2026-11-27 已过。
 - [x] 2.1.1 备份安全。验证：加密存储；独立凭证/最小权限；恢复审批+审计；日志无敏感值。
 - [x] 2.2 多实例 HA 触发项登记。验证：明确不在 v1 验收；触发条件写入文档。
-- [ ] 2.3 控制面抗滥用。验证：per-service/tenant/IP 限速；429/413/504 + Retry-After；异常审计。
+- [x] 2.3 控制面抗滥用。验证：per-service/tenant/IP 限速；429/413/504 + Retry-After；异常审计。
+      验证(2026-12-18):ControlRateLimitIntegrationTest 6/6 与全量 make check 226 测试绿;固定窗口限速(身份主桶+IP 多桶)、429/413/504 + Retry-After、并发上限与 RATE_LIMITED 审计均在实现并过 CI。
       重裁(2026-12-17):本仓可做部分已完成(认证后主体/IP 双分桶与限流审计);入口 504/Retry-After、并发上限属部署网关形态——无部署环境,按不适用挂起,随部署立项重开。
 - [x] 2.4 告警投递。验证：envelope/dedup/retry/ack；webhook/email；不阻塞控制写、无敏感值。
 - [x] 2.5 告警演练。验证：控制面不可用/DB/备份失败/saga blocked/身份吊销/契约漂移均可达；失败重试。

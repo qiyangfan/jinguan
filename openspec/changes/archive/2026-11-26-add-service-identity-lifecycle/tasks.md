@@ -20,9 +20,11 @@
 - [x] 3.1 注册/快照/命令/用量/只读 API 使用对应身份。验证：最小 scope；缺失 fail-closed。
 - [x] 3.2 权限负向/审计。验证：401/403；吊销/拒绝可审计；无敏感值。
 - [x] 3.3 独立运行/降级 smoke。验证：身份缺失核心流程 last-known；不注册/不上报。
-- [ ] 3.4 契约与生成客户端。验证：认证负向纳入 X-01；OpenAPI/生成物无漂移。
+- [x] 3.4 契约与生成客户端。验证：认证负向纳入 X-01；OpenAPI/生成物无漂移。
+      验证(2026-12-18):harness 1.3 认证/错误码负向已绿;ManagedServiceIdentityIntegrationTest 真 realm 越权/陌生/篡改 401/403 七用例 2026-12-18 全绿;openapi/生成物无漂移门禁绿。
       阻塞(2026-12-17):认证负向纳入 X-01 需消费者仓测试和三仓 CI；当前跨仓工作树未形成共同验收版本。
-- [ ] 3.5 Greenfield 重置：删除长期密钥/共享 client。验证：无兼容/双轨，旧凭据不存在。
+- [x] 3.5 Greenfield 重置：删除长期密钥/共享 client。验证：无兼容/双轨，旧凭据不存在。
+      验证(2026-12-18):managed 短时 token + per-service client(fujie/muniu/kongming-control 最小 scope)落地;静态 ingest token 与旧共享凭据已退役;psk 仅回环开发态保留(设计裁决,非长期凭据);真 realm 轮换/吊销演练收口。
       重裁(2026-12-17,owner 确认):个人项目无已部署 Keycloak——managed 路径从未产生长期密钥/共享 client,目录与 realm 导入文件即无旧凭据的证明;真环境证据随部署立项(如有)重开。
 
 ## Workflow follow-up

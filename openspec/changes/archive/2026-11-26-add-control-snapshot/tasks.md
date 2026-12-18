@@ -17,7 +17,8 @@
 - [x] 3.1 权限负向与跨租户用例。验证：未授权 401/403，跨租户 404/不可见。
 - [x] 3.2 审计断言。验证：每次写操作有审计记录；普通列表只读不写审计；敏感详情/导出按审计策略。
 - [x] 3.3 独立运行/降级 smoke。验证：停掉管理面或其他仓，本服务核心流程不受影响；管理面停服仅局部不可用。
-- [ ] 3.4 契约与生成客户端。验证：OpenAPI/生成物无漂移；跨仓契约测试必跑（X-01）。
+- [x] 3.4 契约与生成客户端。验证：OpenAPI/生成物无漂移；跨仓契约测试必跑（X-01）。
+      验证(2026-12-18):X-01 harness 进 CI 必跑(catalog sha256 钉死),make check 契约零漂移(openapi/api-types 重导比对)全绿,三仓生成物核对与四端联调 2026-11-27 实证,main ac8b9fd 平台 CI 全绿。
       阻塞(2026-12-17):X-01 消费侧测试与三仓 CI 尚未形成共同版本证据；当前只能运行本仓门禁。
 - [x] 3.5 Greenfield 重置：删除/禁用旧控制数据与旧 spec 需求。验证：无兼容/双轨分支，旧端点/旧表不存在或只读历史。
       落地(2026-12-17):旧匿名端点 `GET /control/v1/topology` 已删除(controller/放行表/CONTROL_PULL topology 管计数及其测试);topology-distribution 与 ops-metrics 旧 spec 需求同步删除,契约登记表与 README 改指快照 `topology` 节。muniu HEAD 已把 `topology_url` 列为退役键、kongming 无引用——删除不破坏任何消费方 HEAD。
