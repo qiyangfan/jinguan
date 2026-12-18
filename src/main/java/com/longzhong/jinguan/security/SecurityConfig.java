@@ -68,10 +68,7 @@ public class SecurityConfig {
                     .permitAll()
                     // 历史数据面拉取端点仍按已登记契约匿名+网络隔离;新增控制端点一律服务身份认证。
                     .requestMatchers(
-                        HttpMethod.GET,
-                        "/control/v1/pricing",
-                        "/control/v1/key-revocations",
-                        "/control/v1/topology")
+                        HttpMethod.GET, "/control/v1/pricing", "/control/v1/key-revocations")
                     .permitAll()
                     // 新控制面服务入口:控制器内做服务身份(scope)认证。
                     .requestMatchers(

@@ -30,7 +30,7 @@
 | `jinguan_payment_expiry_converged_total` | Counter | — | `PaymentExpiryScheduler` | 累计 `CREATED → EXPIRED` 收敛笔数(唯一承载过期事实的序列) |
 | `jinguan_payment_expiry_scan_seconds_*` | Timer | — | `PaymentExpiryScheduler` | 单轮扫描耗时 |
 | `jinguan_payment_expiry_backlog` | Gauge | — | `PaymentExpiryScheduler::backlog` | 最近一轮已过期未收敛存量(积压) |
-| `jinguan_control_pull_total` | Counter | `pipe` ∈ pricing / key_revocations / topology;`outcome` ∈ full / not_modified | 三个 `*IngressController` **成功成包之后** | 数据面是否还在拉、ETag 命中率;管理页复用 service **不计入**。计数一律后置到成包后:读库故障也计 `full` 会让「下发链路断」判据在最该触发时永不成立 |
+| `jinguan_control_pull_total` | Counter | `pipe` ∈ pricing / key_revocations;`outcome` = full | 两个 `*IngressController` **成功成包之后** | 数据面是否还在拉;管理页复用 service **不计入**。拓扑整包已并入统一控制快照不计入本指标。计数一律后置到成包后:读库故障也计 `full` 会让「下发链路断」判据在最该触发时永不成立 |
 
 JVM / HTTP / HikariCP 等默认序列由 micrometer 白送(`http_server_requests_seconds_*` 的 URI 是模板化路径,
 不含真实 ID,不会基数爆炸)。

@@ -17,7 +17,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
-/** 验证管理端拓扑输入的校验边界(与 TopologyIngressIntegrationTest 共享契约语义)。 */
+/** 验证管理端拓扑输入的校验边界(与 TopologyContractIntegrationTest 共享契约语义)。 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)

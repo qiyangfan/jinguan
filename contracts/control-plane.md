@@ -15,7 +15,7 @@
 | 1 | 价目下发 | `GET /control/v1/pricing` | 锦官 → muniu | 锦官 `openapi.json` `PricingView`/`PricingEnvelope`(springdoc 导出 + CI 漂移门禁) | ✅ 已实现,双端联调 |
 | 2 | key 吊销快照 | `GET /control/v1/key-revocations` | 锦官 → muniu | 锦官 `openapi.json`(匿名端点,响应内联构造) | ✅ 已实现,吊销 502→401 联调实证 |
 | 3 | 用量上报 | `POST /ingest/usage` | muniu → 锦官 | **muniu** `UsageRow` JSON 序列化(产生方为准,Go 无 tag = PascalCase);信封与认证由锦官契约钉死 | ✅ 已实现,服务身份,契约测试钉死 |
-| 4 | 拓扑下发 | `GET /control/v1/topology` | 锦官 → muniu | 锦官 `openapi.json` `TopologyPayload`/`ProviderDef`/`RouteCandidate`/`CapabilityDef`/`KeyRef` | ✅ 已实现(publish-topology,ETag 304 + 联调实录) |
+| 4 | 拓扑下发 | 统一控制快照 `GET /control/v1/snapshot` 的 `topology` 节 | 锦官 → muniu | 锦官 `openapi.json` `TopologyPayload`/`ProviderDef`/`RouteCandidate`/`CapabilityDef`/`KeyRef` | ✅ 已实现(control-snapshot 统一快照;旧匿名端点 `GET /control/v1/topology` 已按 greenfield 重置删除) |
 
 ## 管子 1:价目下发
 
@@ -42,11 +42,11 @@
 - 双端锚点:muniu `internal/control/usage.go` `UsageSink`(产生方,2xx 即结束运输重试;服务身份与 `X-Service-Id` 由控制面客户端统一注入);锦官 `IngestUsageRow.java`(逐字段镜像)/`IngestController.java`(服务身份 + source 校验 + 严格字段白名单)/`IngestService.java`(逐行先可靠预留再进唯一资金通道,refId 幂等)/`UsageSettlementScheduler.java`(待结算恢复)。
 - **新增计量字段流程**:muniu UsageRow 加列 → 本表先行更新(双方 change)→ 锦官 record 同步 → 脚本双绿 → 归档。
 
-## 管子 4:拓扑下发
+## 管子 4:拓扑下发(已并入统一控制快照)
 
-- 响应形态:`TopologyPayload`(providers/routes/capabilities;`ProviderDef` 含 `key` = env 引用名,**绝不明文**;详见 `openapi.json` components 4 schema)。
-- 条件请求:ETag = payload 内容哈希双引号,`If-None-Match` 304;空态 200 空三件套;损坏/不完整快照 muniu 侧拒绝保持旧快照。
-- 双端锚点:锦官 `TopologyIngressController`(V7 三表 topology_providers/routes/models,`PUT /admin/topology` 整包替换);muniu `internal/config/topology_source.go` `FetchTopology` + `internal/proxy/topology.go` 原子热替换。
+- 快照 `topology` 节形态:`TopologyPayload`(providers/routes/capabilities;`ProviderDef` 含 `key` = env 引用名,**绝不明文**;详见 `openapi.json` components schema)。
+- 条件请求:快照 envelope ETag = 内容哈希双引号,`If-None-Match` 304 原样重签;空态为空三件套;损坏/不完整快照 muniu 侧拒绝保持旧快照。
+- 双端锚点:锦官 `SnapshotController`/`SnapshotService`(topology 节,`PUT /admin/topology` 整包替换);muniu `internal/control/client.go`(统一快照拉取) + `internal/proxy/topology.go` 原子热替换;旧匿名端点 `GET /control/v1/topology` 与 muniu `topology_url` 配置键均已退役。
 
 ## 一致性校验
 
@@ -112,8 +112,8 @@ ack 只接受 `{"status":"SUCCEEDED"|"FAILED","result"?:{}, "error"?:""}`；服�
   `aud` 必须含 `jinguan`; local pre-shared 仅 loopback)；managed 出站 client 必须请求对应 scope：
   `control:register`/`control:snapshot`/`control:command`/`control:usage`，锦官按端点强制校验；
   读者面用 `service:read`。`/ingest/usage` 已由静态 token 切到服务身份(`control:usage`),
-  与注册/快照/命令/健康同一套认证;历史匿名管子(价目/吊销/拓扑)仍按已登记契约执行,
-  收口需双方 change 同步,禁止单边改 wire。
+  与注册/快照/命令/健康同一套认证;历史匿名管子(价目/吊销)仍按已登记契约执行,
+  收口需双方 change 同步,禁止单边改 wire;拓扑管子已收口进统一控制快照,旧匿名端点删除(2026-12-17)。
 - **禁止字段**:契约 schema/示例不得含凭据、连接串、服务域配置;注册与用量不接受 endpoint/凭据
   字段(严格字段白名单,未知字段 400)。
 - **action 版本**:`reindex`/`cache_purge`/`task_cancel` 与 saga 用
