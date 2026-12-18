@@ -804,22 +804,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/control/v1/topology": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["topology"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/control/v1/snapshot": {
         parameters: {
             query?: never;
@@ -1084,6 +1068,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["list_7"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/console-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["config"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1626,6 +1626,9 @@ export interface components {
             scopes?: string[];
             environment?: string;
             disabled?: boolean;
+        };
+        ConsoleConfigView: {
+            serviceConsoleUrl?: string;
         };
         AuditView: {
             id?: string;
@@ -3117,28 +3120,6 @@ export interface operations {
             };
         };
     };
-    topology: {
-        parameters: {
-            query?: never;
-            header?: {
-                "If-None-Match"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["TopologyPayload"];
-                };
-            };
-        };
-    };
     snapshot: {
         parameters: {
             query?: never;
@@ -3501,6 +3482,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PricingView"][];
+                };
+            };
+        };
+    };
+    config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConsoleConfigView"];
                 };
             };
         };

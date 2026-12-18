@@ -183,6 +183,14 @@ export function fetchTenants(): Promise<TenantView[]> {
   return unwrap<TenantView[]>(client.GET("/admin/tenants"));
 }
 
+export interface ConsoleConfigView {
+  serviceConsoleUrl: string;
+}
+
+export function fetchConsoleConfig(): Promise<ConsoleConfigView> {
+  return unwrap<ConsoleConfigView>(client.GET("/admin/console-config"));
+}
+
 export function createTenant(input: {
   tenantKey: string;
   name: string;
