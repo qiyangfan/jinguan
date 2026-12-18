@@ -127,7 +127,7 @@ public class ControlRateLimitFilter extends OncePerRequestFilter
           response,
           HttpStatus.TOO_MANY_REQUESTS,
           "控制面并发超过上限,请稍后再试",
-          bucket,
+          buckets.get(0),
           maxConcurrent);
       return;
     }
