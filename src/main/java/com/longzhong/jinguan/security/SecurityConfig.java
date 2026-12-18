@@ -25,8 +25,7 @@ public class SecurityConfig {
       JwtAuthFilter jwtAuthFilter,
       List<SecurityFilterChainCustomizer> customizers)
       throws Exception {
-    // codeql[java/spring-disabled-csrf-protection] 无状态 Bearer 认证:JwtAuthFilter 只读
-    // Authorization 头,无 cookie 凭据参与写请求,跨站请求无法携带身份,CSRF 不适用。
+    // codeql[java/spring-disabled-csrf-protection] 无状态 Bearer 认证,仅读 Authorization 头,无 cookie 凭据,CSRF 不适用。
     http.csrf(AbstractHttpConfigurer::disable) // API 使用无状态 token 认证。
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
