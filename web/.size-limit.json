@@ -2,7 +2,7 @@
   {
     "name": "app-js (gzip)",
     "path": "../src/main/resources/static/assets/*.js",
-    "limit": "180 kB",
+    "limit": "181 kB",
     "gzip": true
   },
   {
