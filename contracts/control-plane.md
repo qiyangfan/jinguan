@@ -14,9 +14,10 @@
 
 | # | 管子 | 端点 | 方向 | 形态权威方 | 状态 |
 |---|---|---|---|---|---|
-| 1 | 用量上报 | `POST /ingest/usage` | muniu → 锦官 | **muniu** `UsageRow` JSON 序列化(产生方为准,Go 无 tag = PascalCase);信封与认证由锦官契约钉死 | ✅ 已实现,服务身份,契约测试钉死 |
+| 1 | 控制快照(价目/拓扑/吊销名单投影) | `GET /control/v1/snapshot` | 锦官 → 已纳管服务 | 锦官 `openapi.json` + S0 `snapshot.schema.json`(`TopologyPayload`/`ProviderDef`/`RouteCandidate`/`CapabilityDef`/`KeyRef`) | ✅ 已实现,服务身份+签名;旧匿名拉取端点(价目/吊销/拓扑)已于 2026-12-17 全部退役 |
+| 2 | 用量上报 | `POST /ingest/usage` | muniu → 锦官 | **muniu** `UsageRow` JSON 序列化(产生方为准,Go 无 tag = PascalCase);信封与认证由锦官契约钉死 | ✅ 已实现,服务身份,契约测试钉死 |
 
-## 管子 1:用量上报(ingest 行形态 = 显式契约)
+## 管子 2:用量上报(ingest 行形态 = 显式契约)
 
 - 请求形态:`{"source":"muniu","schema_version":1,"rows":[IngestUsageRow...]}`,muniu 服务身份 Bearer(Keycloak `control:usage`;local pre-shared 仅回环),`source` 必须为 muniu;行字段 **PascalCase**(muniu Go 结构体无 json tag 的默认序列化),与 muniu `internal/store/store.go` `UsageRow` 逐字段对齐(21):
   `ID, RequestID, TenantID, APIKeyID, Provider, ModelAlias, UpstreamModel, Stream, Status, ErrorClass, PromptTokens, CompletionTokens, ReasoningTokens, CachedTokens, VisionTokens, Estimated, CostCredits, Currency, LatencyFirstTokenMs, LatencyTotalMs, CreatedAt`
@@ -25,6 +26,12 @@
 - **接收与结算责任分离(recover-pending-usage-settlement,2026-10-02)**:2xx = 该批需要处理的用量已可靠落库(结算可以暂缓),不表示全部已扣款;存储失败或同 ID 不同不可变计费事实 → 非 2xx(muniu 续传重试)。欠费行留存为待结算事实(`skipped_insufficient`/`pending` 投影),充值后由锦官侧 `UsageSettlementScheduler`(单实例周期恢复,默认 30s)补扣——**不依赖 muniu 重投业务欠费行**;`IngestResult` 六计数形态不变,后台恢复不计接收指标。
 - 双端锚点:muniu `internal/control/usage.go` `UsageSink`(产生方,2xx 即结束运输重试;服务身份与 `X-Service-Id` 由控制面客户端统一注入);锦官 `IngestUsageRow.java`(逐字段镜像)/`IngestController.java`(服务身份 + source 校验 + 严格字段白名单)/`IngestService.java`(逐行先可靠预留再进唯一资金通道,refId 幂等)/`UsageSettlementScheduler.java`(待结算恢复)。
 - **新增计量字段流程**:muniu UsageRow 加列 → 本表先行更新(双方 change)→ 锦官 record 同步 → 脚本双绿 → 归档。
+
+## 管子 1 附:快照投影(topology/价目/吊销节)要点
+
+- 快照 `topology` 节形态:`TopologyPayload`(providers/routes/capabilities;`ProviderDef` 含 `key` = env 引用名,**绝不明文**;详见 `openapi.json` components schema)。
+- 条件请求:快照 envelope ETag = 内容哈希双引号,`If-None-Match` 304 原样重签;空态为空三件套;损坏/不完整快照 muniu 侧拒绝保持旧快照。
+- 双端锚点:锦官 `SnapshotController`/`SnapshotService`(topology 节,`PUT /admin/topology` 整包替换);muniu `internal/control/client.go`(统一快照拉取) + `internal/proxy/topology.go` 原子热替换;旧匿名端点 `GET /control/v1/topology` 与 muniu `topology_url` 配置键均已退役。
 
 ## 一致性校验
 

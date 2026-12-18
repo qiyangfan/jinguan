@@ -39,3 +39,17 @@ ADMIN SHALL 能创建、更新与停用租户；tenant_key SHALL 唯一且创建
 
 - WHEN 查看成员记录
 - THEN 无密码/token
+
+### Requirement: 服务管理台跳转
+
+服务管理台地址 SHALL 由部署配置注入(`jinguan.console.service-console-url`),锦官 SHALL NOT 内置具体地址;租户管理页 SHALL 在配置非空时为每个租户提供跳转入口,目标为 `<配置地址>?tenant=<锦官租户Key>`——tenant_key 创建后不可变且服务域以其为消费键;未配置 SHALL 不渲染入口。
+
+#### Scenario: 已配置跳转
+
+- WHEN ADMIN 打开租户管理页且配置非空
+- THEN 每个租户卡片提供新窗口跳转,目标 URL 携带该租户的 tenant_key
+
+#### Scenario: 未配置安静隐藏
+
+- WHEN 部署未注入服务管理台地址
+- THEN 租户卡片不出现跳转入口,不以占位或置灰方式暗示功能存在

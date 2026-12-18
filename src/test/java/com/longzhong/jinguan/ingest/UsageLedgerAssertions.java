@@ -9,6 +9,7 @@ final class UsageLedgerAssertions {
 
   private UsageLedgerAssertions() {}
 
+  /** 校验用量分录的归属、扣款金额、账本原因和备注。 */
   static void assertUsageEntry(
       LedgerEntryRepository ledger,
       String usageId,

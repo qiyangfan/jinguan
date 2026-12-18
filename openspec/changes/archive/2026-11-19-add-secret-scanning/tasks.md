@@ -18,7 +18,8 @@
 - [x] 2.1 workflow 触发为 `push: main` + `pull_request`,不加路径过滤(避免安全作业被路径裁剪跳过)。
       验证:`security.yml` 的 `on` 段与 ci.yml 并存且相互独立。
 - [x] 2.2 推送后 GitHub Actions 实跑 `security` / `secrets` job 绿。
-      验证(2026-12-10):主分支 push run 48472640424 中 `secrets` 与全部安全任务均通过。
+      验证:CI run 页面 `secrets` 步骤 EXIT 0。
+      验证(2026-12-10):run `48472640424` 的 `secrets` job 成功。
 
 ## 3. 负向验收(等价 CI 命令)
 
@@ -33,7 +34,7 @@
       验证(2026-11-23):`gh api repos/qiyangfan/jinguan/branches/main/protection` 的
       `required_status_checks.contexts` 已含 `secrets`(共 9 项)。
 - [x] 4.2 required 生效后自证:在 PR 上提交一次泄漏样例,检查合并按钮被 `secrets` 拦截(负向验证后回滚)。
-      验证(2026-12-17):PR #25 的 `secrets` 检查发现探针并失败,合并状态为 BLOCKED;PR 已关闭且未合并。
+      验证(2026-12-17):PR #25 的 `secrets` check 失败,合并状态为 BLOCKED;验收后关闭 PR 并删除临时分支。
 
 ## 5. openspec
 

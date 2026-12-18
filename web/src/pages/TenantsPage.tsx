@@ -27,15 +27,13 @@ import {
   changeMemberRole,
   changeTenantEnabled,
   createTenant,
+  fetchConsoleConfig,
   fetchTenants,
   type TenantView,
   updateTenant,
 } from "@/lib/control-api";
 
 const ROLES = ["OWNER", "ADMIN", "MEMBER"];
-const KONGMING_ADMIN_URL = (
-  import.meta.env.VITE_KONGMING_ADMIN_URL || "http://localhost:5174"
-).replace(/\/+$/, "");
 
 type TenantAction =
   | { kind: "enable" | "disable"; tenant: TenantView }
@@ -45,14 +43,18 @@ type TenantAction =
 export default function TenantsPage() {
   const queryClient = useQueryClient();
   const tenants = useQuery({ queryKey: ["control", "tenants"], queryFn: fetchTenants });
+  const consoleConfig = useQuery({
+    queryKey: ["control", "console-config"],
+    queryFn: fetchConsoleConfig,
+  });
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
-  const [renameTenant, setRenameTenant] = useState<TenantView | null>(null);
   const [memberFor, setMemberFor] = useState<TenantView | null>(null);
   const [action, setAction] = useState<TenantAction | null>(null);
-  const [draft, setDraft] = useState({ tenantKey: "", name: "", reason: "" });
+  const [renameTenant, setRenameTenant] = useState<TenantView | null>(null);
   const [renameDraft, setRenameDraft] = useState({ name: "", reason: "" });
+  const [draft, setDraft] = useState({ tenantKey: "", name: "", reason: "" });
   const [memberDraft, setMemberDraft] = useState({ subject: "", role: "MEMBER", reason: "" });
   const [roleDraft, setRoleDraft] = useState<Record<string, string>>({});
 
@@ -77,19 +79,6 @@ export default function TenantsPage() {
     onError: fail,
   });
 
-  const rename = useMutation({
-    mutationFn: () => {
-      if (!renameTenant) throw new Error("没有待编辑的租户");
-      return updateTenant(renameTenant.id, renameDraft.name, renameDraft.reason);
-    },
-    onSuccess: () => {
-      setRenameTenant(null);
-      setRenameDraft({ name: "", reason: "" });
-      succeed("租户已更新");
-    },
-    onError: fail,
-  });
-
   const add = useMutation({
     mutationFn: () =>
       addMember(memberFor?.id ?? "", {
@@ -100,6 +89,19 @@ export default function TenantsPage() {
     onSuccess: () => {
       setMemberDraft({ subject: "", role: "MEMBER", reason: "" });
       succeed("成员已加入");
+    },
+    onError: fail,
+  });
+
+  const rename = useMutation({
+    mutationFn: () => {
+      if (!renameTenant) throw new Error("没有待编辑的租户");
+      return updateTenant(renameTenant.id, renameDraft.name, renameDraft.reason);
+    },
+    onSuccess: () => {
+      setRenameTenant(null);
+      setRenameDraft({ name: "", reason: "" });
+      succeed("租户已更新");
     },
     onError: fail,
   });
@@ -134,6 +136,7 @@ export default function TenantsPage() {
   });
 
   const memberTenant = tenants.data?.find((tenant) => tenant.id === memberFor?.id);
+  const consoleUrl = consoleConfig.data?.serviceConsoleUrl ?? "";
 
   return (
     <div className="space-y-4">
@@ -141,21 +144,9 @@ export default function TenantsPage() {
         title="租户与成员"
         description="锦官是租户/成员/粗角色的唯一写者；团队与细权限留在服务域。"
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Button asChild variant="outline" className="min-h-11 md:min-h-9">
-              <a href={`${KONGMING_ADMIN_URL}/teams`} target="_blank" rel="noreferrer">
-                团队管理
-              </a>
-            </Button>
-            <Button asChild variant="outline" className="min-h-11 md:min-h-9">
-              <a href={`${KONGMING_ADMIN_URL}/depts`} target="_blank" rel="noreferrer">
-                部门管理
-              </a>
-            </Button>
-            <Button onClick={() => setCreateOpen(true)} className="min-h-11 md:min-h-9">
-              新建租户
-            </Button>
-          </div>
+          <Button onClick={() => setCreateOpen(true)} className="min-h-11 md:min-h-9">
+            新建租户
+          </Button>
         }
       />
       <Feedback error={error} success={success} />
@@ -167,54 +158,69 @@ export default function TenantsPage() {
         emptyDescription="创建第一个租户后即可绑定套餐与开通服务。"
       >
         {(items) =>
-          items.map((tenant) => (
-            <EntityCard
-              key={tenant.id}
-              title={tenant.name}
-              subtitle={tenant.tenantKey}
-              badge={<StatusBadge meta={TENANT_STATUS} value={tenant.status} />}
-              rows={[
-                { label: "成员", value: `${tenant.members?.length ?? 0} 人` },
-                {
-                  label: "成员列表",
-                  value:
-                    tenant.members
-                      ?.map((member) => `${member.subject}(${member.role})`)
-                      .join("、") || "—",
-                },
-                { label: "更新", value: tenant.updatedAt ?? "—" },
-              ]}
-              actions={
-                <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setRenameTenant(tenant);
-                      setRenameDraft({ name: tenant.name, reason: "" });
-                    }}
-                  >
-                    编辑租户
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={() => setMemberFor(tenant)}>
-                    成员
-                  </Button>
-                  <Button
-                    variant={tenant.status === "ACTIVE" ? "outline" : "secondary"}
-                    size="sm"
-                    onClick={() =>
-                      setAction({
-                        kind: tenant.status === "ACTIVE" ? "disable" : "enable",
-                        tenant,
-                      })
-                    }
-                  >
-                    {tenant.status === "ACTIVE" ? "停用" : "启用"}
-                  </Button>
-                </>
-              }
-            />
-          ))
+          items.map((tenant) => {
+            // 跳转约定:部署注入的服务管理台地址追加 ?tenant=<锦官租户Key>;未配置即安静隐藏入口。
+            const consoleHref = consoleUrl
+              ? `${consoleUrl}${consoleUrl.includes("?") ? "&" : "?"}tenant=${encodeURIComponent(
+                  tenant.tenantKey,
+                )}`
+              : null;
+            return (
+              <EntityCard
+                key={tenant.id}
+                title={tenant.name}
+                subtitle={tenant.tenantKey}
+                badge={<StatusBadge meta={TENANT_STATUS} value={tenant.status} />}
+                rows={[
+                  { label: "成员", value: `${tenant.members?.length ?? 0} 人` },
+                  {
+                    label: "成员列表",
+                    value:
+                      tenant.members
+                        ?.map((member) => `${member.subject}(${member.role})`)
+                        .join("、") || "—",
+                  },
+                  { label: "更新", value: tenant.updatedAt ?? "—" },
+                ]}
+                actions={
+                  <>
+                    {consoleHref ? (
+                      <Button variant="outline" size="sm" asChild>
+                        <a href={consoleHref} target="_blank" rel="noreferrer">
+                          服务管理台
+                        </a>
+                      </Button>
+                    ) : null}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setRenameTenant(tenant);
+                        setRenameDraft({ name: tenant.name, reason: "" });
+                      }}
+                    >
+                      编辑租户
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => setMemberFor(tenant)}>
+                      成员
+                    </Button>
+                    <Button
+                      variant={tenant.status === "ACTIVE" ? "outline" : "secondary"}
+                      size="sm"
+                      onClick={() =>
+                        setAction({
+                          kind: tenant.status === "ACTIVE" ? "disable" : "enable",
+                          tenant,
+                        })
+                      }
+                    >
+                      {tenant.status === "ACTIVE" ? "停用" : "启用"}
+                    </Button>
+                  </>
+                }
+              />
+            );
+          })
         }
       </ControlList>
 

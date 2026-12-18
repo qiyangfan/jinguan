@@ -21,5 +21,5 @@
 - [x] 4.1 `mvn -Dtest=ArchitectureTest test` exit 0（JDK 25）
 - [x] 4.2 web typecheck/lint/format/test（42）/build/e2e/size/dup 全绿
 - [x] 4.3 actionlint 通过
-- [x] 4.4 推送后 CI 实跑。
-      验证(2026-12-10):主分支提交 `5013dc6` 的 CI run 48472640414、security run 48472640424 均全绿。
+- [x] 4.4 推送后 CI 实跑（外部账单/授权）
+      落地(2026-12-18,owner 授权):PR #26 CI 实跑全绿(backend/web/secrets/deps/lint/compliance/container/analyze×2),合并后 main push 再跑一轮;非必需的 CodeQL check 3 秒失败为独立配置问题,待查。

@@ -39,7 +39,7 @@
 
 ### Requirement: 业务计数器词汇表单源
 
-系统必须 (MUST) 在单一常量源登记业务指标名、标签键与标签值(枚举封闭),并必须 (MUST) 覆盖:`jinguan.ingest.rows{outcome}`、`jinguan.wallet.operations{kind,outcome}`、`jinguan.payment.orders{event}`。既有指标的名称必须 (MUST) 保持不重命名。
+系统必须 (MUST) 在单一常量源登记业务指标名、标签键与标签值(枚举封闭),并必须 (MUST) 覆盖:`jinguan.ingest.rows{outcome}`、`jinguan.wallet.operations{kind,outcome}`、`jinguan.payment.orders{event}`、`jinguan.control.pull{pipe,outcome}`。既有指标的名称必须 (MUST) 保持不重命名。
 
 #### Scenario: 指标清单可反查
 - **WHEN** 新增一个业务计数器
@@ -97,9 +97,33 @@
 - **WHEN** 一批用量行分别落为 accepted/replayed/skipped_unbound/skipped_free/skipped_insufficient
 - **THEN** `jinguan_ingest_rows_total{outcome}` 对应六个标签值各加一,不合并、不遗漏、不重复计数
 
-### Requirement: 采集端点的信任前提
+### Requirement: 拉取型管子的活性可见
 
-`/actuator/prometheus` 必须 (MUST) 匿名可读且依赖部署侧网络隔离(发布形态仅绑定 `127.0.0.1`,不发布公网);跨主机采集前必须 (MUST) 先提供认证或专用隔离网络。
+两根拉取型下发端点(`GET /control/v1/pricing`、`GET /control/v1/key-revocations`)每次**成功产出应答**必须 (MUST) 计入 `jinguan.control.pull{pipe,outcome}`。计数点必须在端点层且后置到成包之后,管理页复用 service 的路径不得计入。拓扑整包已并入统一控制快照(control-snapshot),不计入本指标。
+
+#### Scenario: 数据面停止拉取可被发现
+- **WHEN** muniu 侧停止拉取超过一个告警周期
+- **THEN** `jinguan_control_pull_total` 增速归零,与 `accepted` 仍增长(或同时归零)可组合成「下发链路断」的告警判据
+
+### Requirement: 故障轮次禁止计入拉取活性
+
+读库或装配故障导致本轮没有发出任何价目/名单时,禁止 (MUST NOT) 计 `full`——否则控制面持续 5xx 期间该序列仍在增长,「增速归零即链路断」的判据永不成立;故障形态的可读性由既有 `http_server_requests_*`(status 维度)承担,禁止 (MUST NOT) 为本指标新增失败桶。
+
+#### Scenario: 控制面故障不得伪装成链路活跃
+- **WHEN** 拉取请求到达但读库失败,端点返回 5xx 且未发出任何下发内容
+- **THEN** `jinguan_control_pull_total` 不增长(不计 `full`),使 `increase(...)==0` 在故障期同样成立
+
+### Requirement: 拉取计数时点同口径
+
+两管的计数时点必须 (MUST) 同口径,不得一处入口一处出口。
+
+#### Scenario: 拉取计数时点同口径
+- **WHEN** 检查两根 `*IngressController` 的计数位置
+- **THEN** 均在应答内容装配完成之后计数,不存在「一管计在业务体之前、一管计在之后」的分叉
+
+### Requirement: 采集端点的信任前提与演进登记
+
+`/actuator/prometheus` 必须 (MUST) 与 `/control/v1/*` 采用同一信任前提:匿名可读、依赖部署侧网络隔离(发布形态仅绑定 `127.0.0.1`,不发布公网)。该前提必须 (MUST) 在 README 演进登记中与「数据面拉取加认证头」合并为一条统一演进项登记,禁止 (MUST NOT) 分两处登记造成两套口径;部署到多主机场景前,该演进项必须 (MUST) 先落地。
 
 #### Scenario: 现网绑定不外露
 - **WHEN** 以仓库 `docker-compose.yml` 起服

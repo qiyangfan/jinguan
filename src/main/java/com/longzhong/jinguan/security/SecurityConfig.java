@@ -1,6 +1,7 @@
 package com.longzhong.jinguan.security;
 
 import jakarta.servlet.DispatcherType;
+import java.util.List;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,9 +20,12 @@ import org.springframework.security.web.authentication.www.BasicAuthenticationFi
 public class SecurityConfig {
 
   @Bean
-  public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthFilter jwtAuthFilter)
+  public SecurityFilterChain filterChain(
+      HttpSecurity http,
+      JwtAuthFilter jwtAuthFilter,
+      List<SecurityFilterChainCustomizer> customizers)
       throws Exception {
-    return http.csrf(AbstractHttpConfigurer::disable) // API 使用无状态 token 认证。
+    http.csrf(AbstractHttpConfigurer::disable) // API 使用无状态 token 认证。
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
             auth ->
@@ -79,7 +83,8 @@ public class SecurityConfig {
                     .hasRole("ADMIN")
                     .anyRequest()
                     .authenticated())
-        .addFilterBefore(jwtAuthFilter, BasicAuthenticationFilter.class)
-        .build();
+        .addFilterBefore(jwtAuthFilter, BasicAuthenticationFilter.class);
+    customizers.forEach(customizer -> customizer.customize(http));
+    return http.build();
   }
 }

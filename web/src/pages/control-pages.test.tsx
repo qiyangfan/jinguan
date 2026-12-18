@@ -19,6 +19,7 @@ import TenantsPage from "./TenantsPage";
 
 vi.mock("@/lib/control-api", () => ({
   fetchTenants: vi.fn(),
+  fetchConsoleConfig: vi.fn().mockResolvedValue({ serviceConsoleUrl: "" }),
   createTenant: vi.fn(),
   updateTenant: vi.fn(),
   changeTenantEnabled: vi.fn(),

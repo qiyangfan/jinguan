@@ -2,3 +2,10 @@
 # 键值为一次性合成样例(AKIAJ7RQ 开头,从未用于任何环境),已在后续提交脱敏。
 # 负责人:Solvela;到期:2027-06-30(该提交不在祖先链外时条目可删除)。
 9669355424d375f65fa269f0c4713787550762f6:openspec/changes/2026-11-19-add-secret-scanning/tasks.md:aws-access-token:24
+
+# 指纹级忽略:e2e 演练用的 alg=none 假 JWT 占位符(mock 路由回放,无真实凭据),
+# payload 带 role 字段供前端解析,故保留原值;被 generic-api-key 规则误报。
+# 负责人:Solvela;到期:2027-12-31(条目仅匹配下列历史提交,不再扩大)。
+16bb525bef9b6df980f4dcb883308896db55d55a:web/e2e/data-list-responsive.spec.ts:generic-api-key:3
+bac9d9f3b3b31beab13218066be80f58c577e1c4:web/e2e/tenant-directory.spec.ts:generic-api-key:3
+e253ea2158ad332d706b2441e447c2b7b9b03b86:web/e2e/tenant-directory.spec.ts:generic-api-key:3

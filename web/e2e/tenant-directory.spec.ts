@@ -3,9 +3,12 @@ import { expect, test } from "@playwright/test";
 const token =
   "eyJhbGciOiJub25lIn0.eyJzdWIiOiJhZG1pbi1lMmUiLCJ1c2VybmFtZSI6ImFkbWluLWUyZSIsInJvbGUiOiJBRE1JTiJ9.sig";
 
-test("租户目录支持改名、成员管理并跳转团队与部门管理", async ({ page }) => {
+test("租户目录支持改名、成员管理并按租户跳转服务管理台", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 900 });
   await page.route("**/auth/refresh", (route) => route.fulfill({ status: 200, json: { token } }));
+  await page.route("**/admin/console-config", (route) =>
+    route.fulfill({ status: 200, json: { serviceConsoleUrl: "http://localhost:5174" } }),
+  );
 
   let tenant = {
     id: "tenant-e2e",
@@ -32,10 +35,7 @@ test("租户目录支持改名、成员管理并跳转团队与部门管理", as
       return;
     }
 
-    if (
-      request.method() === "POST" &&
-      url.pathname === "/admin/tenants/tenant-e2e/members"
-    ) {
+    if (request.method() === "POST" && url.pathname === "/admin/tenants/tenant-e2e/members") {
       const body = request.postDataJSON() as { subject: string; role: string };
       tenant = {
         ...tenant,
@@ -51,14 +51,12 @@ test("租户目录支持改名、成员管理并跳转团队与部门管理", as
   await page.goto("/tenants");
   await expect(page.getByText("练习租户", { exact: true })).toBeVisible();
 
-  // 管理台跳转链接在打开弹层前断言:成员 FormSheet 添加成功后不关闭(Radix 模态
-  // 将背景标 aria-hidden),此时角色查询找不到 PageHeader 里的链接。
-  const teamLink = page.getByRole("link", { name: "团队管理" });
-  const deptLink = page.getByRole("link", { name: "部门管理" });
-  await expect(teamLink).toHaveAttribute("href", "http://localhost:5174/teams");
-  await expect(deptLink).toHaveAttribute("href", "http://localhost:5174/depts");
-  await expect(teamLink).toHaveAttribute("target", "_blank");
-  await expect(deptLink).toHaveAttribute("target", "_blank");
+  // 跳转约定:部署注入的服务管理台地址追加 ?tenant=<锦官租户Key>。
+  // 链接在打开弹层前断言:成员 FormSheet 添加成功后不关闭(Radix 模态将背景标
+  // aria-hidden),此时角色查询找不到卡片里的链接。
+  const consoleLink = page.getByRole("link", { name: "服务管理台" });
+  await expect(consoleLink).toHaveAttribute("href", "http://localhost:5174?tenant=tenant-e2e");
+  await expect(consoleLink).toHaveAttribute("target", "_blank");
 
   await page.getByRole("button", { name: "编辑租户" }).click();
   await page.getByLabel("名称").fill("新名称");
