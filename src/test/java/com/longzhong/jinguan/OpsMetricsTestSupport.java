@@ -69,13 +69,14 @@ class OpsMetricsTestSupport {
   /** 构造与 muniu 字段名一致的用量行。 */
   static String usageRow(String id, String keyId, long costCredits, String status) {
     return """
-        {"ID":"%s","RequestID":"r-%s","TenantID":"t1","APIKeyID":"%s",
-         "Provider":"deepseek","ModelAlias":"deepseek-chat","UpstreamModel":"deepseek-chat",
-         "Stream":true,"Status":"%s","ErrorClass":"","PromptTokens":100,
-         "CompletionTokens":50,"ReasoningTokens":0,"CachedTokens":0,
-         "VisionTokens":0,"Estimated":false,
-         "CostCredits":%d,"Currency":"CNY","LatencyFirstTokenMs":120,
-         "LatencyTotalMs":900,"CreatedAt":"2026-09-30T00:00:00Z"}"""
+    {"ID":"%s","RequestID":"r-%s","TenantID":"t1","APIKeyID":"%s",
+     "Provider":"deepseek","ModelAlias":"deepseek-chat","UpstreamModel":"deepseek-chat",
+     "Stream":true,"Status":"%s","ErrorClass":"","PromptTokens":100,
+     "CompletionTokens":50,"ReasoningTokens":0,"CachedTokens":0,
+     "VisionTokens":0,"Estimated":false,
+     "CostCredits":%d,"Currency":"CNY","LatencyFirstTokenMs":120,
+     "LatencyTotalMs":900,"CreatedAt":"2026-09-30T00:00:00Z"}\
+    """
         .formatted(id, id, keyId, status, costCredits);
   }
 }

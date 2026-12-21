@@ -52,10 +52,8 @@ class DemoAdminIntegrationTest extends RefreshTestSupport {
     var principal =
         principals
             .findById(subject)
-            .orElseGet(
-                () ->
-                    principals.save(
-                        com.longzhong.jinguan.user.PrincipalEntity.jit(subject, username)));
+            .orElseGet(() ->
+                principals.save(com.longzhong.jinguan.user.PrincipalEntity.jit(subject, username)));
     if (username.contains("solvela")) {
       principal.syncRole("ADMIN");
       principal = principals.save(principal);
@@ -75,7 +73,8 @@ class DemoAdminIntegrationTest extends RefreshTestSupport {
                 .content(
                     """
                     {"subject":"sub-solvela","amountCredits":10000000000,
-                     "refId":"seed-1","note":"种子资金"}"""))
+                     "refId":"seed-1","note":"种子资金"}\
+                    """))
         .andExpect(status().isCreated());
     MvcResult order =
         mvc.perform(
@@ -84,7 +83,8 @@ class DemoAdminIntegrationTest extends RefreshTestSupport {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(
                         """
-                        {"provider":"mock","amountCredits":2000000000,"currency":"CNY"}"""))
+                        {"provider":"mock","amountCredits":2000000000,"currency":"CNY"}\
+                        """))
             .andExpect(status().isOk())
             .andReturn();
     String orderId = JsonPath.read(order.getResponse().getContentAsString(), "$.orderId");
@@ -95,18 +95,20 @@ class DemoAdminIntegrationTest extends RefreshTestSupport {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"keyId":"mk-test-1","subject":"sub-solvela"}"""))
+                    {"keyId":"mk-test-1","subject":"sub-solvela"}\
+                    """))
         .andExpect(status().isCreated());
     String row =
         """
-            {"ID":"u-1","RequestID":"r-1","TenantID":"t1","APIKeyID":"mk-test-1",
-             "Provider":"deepseek","ModelAlias":"deepseek-chat",
-             "UpstreamModel":"deepseek-chat","Stream":true,"Status":"ok","ErrorClass":"",
-             "PromptTokens":100,"CompletionTokens":50,"ReasoningTokens":0,
-             "CachedTokens":0,"VisionTokens":0,"Estimated":false,
-             "CostCredits":300000000,"Currency":"CNY",
-             "LatencyFirstTokenMs":120,"LatencyTotalMs":900,
-             "CreatedAt":"2026-09-12T00:00:00Z"}""";
+        {"ID":"u-1","RequestID":"r-1","TenantID":"t1","APIKeyID":"mk-test-1",
+         "Provider":"deepseek","ModelAlias":"deepseek-chat",
+         "UpstreamModel":"deepseek-chat","Stream":true,"Status":"ok","ErrorClass":"",
+         "PromptTokens":100,"CompletionTokens":50,"ReasoningTokens":0,
+         "CachedTokens":0,"VisionTokens":0,"Estimated":false,
+         "CostCredits":300000000,"Currency":"CNY",
+         "LatencyFirstTokenMs":120,"LatencyTotalMs":900,
+         "CreatedAt":"2026-09-12T00:00:00Z"}\
+        """;
     IngestTestSupport.usage(mvc, row).andExpect(status().isOk());
   }
 
@@ -121,7 +123,8 @@ class DemoAdminIntegrationTest extends RefreshTestSupport {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(
                         """
-                        {"provider":"mock","amountCredits":1000000000,"currency":"CNY"}"""))
+                        {"provider":"mock","amountCredits":1000000000,"currency":"CNY"}\
+                        """))
             .andExpect(status().isOk())
             .andReturn();
     String orderId = JsonPath.read(order.getResponse().getContentAsString(), "$.orderId");
@@ -160,7 +163,8 @@ class DemoAdminIntegrationTest extends RefreshTestSupport {
                 .content(
                     """
                     {"subject":"sub-solvela","amountCredits":700000000,
-                     "refId":"adjust-1","note":"错充修正"}"""))
+                     "refId":"adjust-1","note":"错充修正"}\
+                    """))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.balanceCredits").value("11000000000"));
     // 同 refId 重放不重复扣款。
@@ -170,7 +174,8 @@ class DemoAdminIntegrationTest extends RefreshTestSupport {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"subject":"sub-solvela","amountCredits":700000000,"refId":"adjust-1"}"""))
+                    {"subject":"sub-solvela","amountCredits":700000000,"refId":"adjust-1"}\
+                    """))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.balanceCredits").value("11000000000"));
     // 余额不足时拒绝调账且不留分录。
@@ -182,7 +187,8 @@ class DemoAdminIntegrationTest extends RefreshTestSupport {
                     .content(
                         """
                         {"subject":"sub-solvela","amountCredits":99999999999,
-                         "refId":"adjust-x"}"""))
+                         "refId":"adjust-x"}\
+                        """))
             .andExpect(status().isUnprocessableEntity())
             .andReturn();
     Assertions.assertEquals(422, insufficient.getResponse().getStatus(), "余额不足必须 422");
@@ -199,7 +205,8 @@ class DemoAdminIntegrationTest extends RefreshTestSupport {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(
                         """
-                        {"subject":"sub-solvela","amountCredits":1}"""))
+                        {"subject":"sub-solvela","amountCredits":1}\
+                        """))
             .andExpect(status().isForbidden())
             .andReturn();
     Assertions.assertEquals(403, forbidden.getResponse().getStatus(), "普通用户调账应 403");

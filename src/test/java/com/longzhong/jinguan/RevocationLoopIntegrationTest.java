@@ -49,10 +49,8 @@ class RevocationLoopIntegrationTest extends RefreshTestSupport {
     var principal =
         principals
             .findById(subject)
-            .orElseGet(
-                () ->
-                    principals.save(
-                        com.longzhong.jinguan.user.PrincipalEntity.jit(subject, username)));
+            .orElseGet(() ->
+                principals.save(com.longzhong.jinguan.user.PrincipalEntity.jit(subject, username)));
     if (username.contains("admin")) {
       principal.syncRole("ADMIN");
       principal = principals.save(principal);
@@ -171,24 +169,23 @@ class RevocationLoopIntegrationTest extends RefreshTestSupport {
     for (int i = 0; i < threads; i++) {
       final String key = "mk-conc-" + i;
       futures.add(
-          CompletableFuture.runAsync(
-              () -> {
-                try {
-                  latch.await();
-                } catch (InterruptedException e) {
-                  throw new IllegalStateException("并发等待被中断", e);
-                }
-                try {
-                  mvc.perform(
-                          post("/admin/keys/" + key + "/revoke")
-                              .header(AUTHORIZATION, BEARER + adminToken)
-                              .contentType(MediaType.APPLICATION_JSON)
-                              .content("{\"reason\":\"并发吊销\"}"))
-                      .andExpect(status().isCreated());
-                } catch (Exception e) {
-                  throw new IllegalStateException("并发吊销请求失败", e);
-                }
-              }));
+          CompletableFuture.runAsync(() -> {
+            try {
+              latch.await();
+            } catch (InterruptedException e) {
+              throw new IllegalStateException("并发等待被中断", e);
+            }
+            try {
+              mvc.perform(
+                      post("/admin/keys/" + key + "/revoke")
+                          .header(AUTHORIZATION, BEARER + adminToken)
+                          .contentType(MediaType.APPLICATION_JSON)
+                          .content("{\"reason\":\"并发吊销\"}"))
+                  .andExpect(status().isCreated());
+            } catch (Exception e) {
+              throw new IllegalStateException("并发吊销请求失败", e);
+            }
+          }));
     }
     latch.countDown();
     CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
@@ -200,13 +197,14 @@ class RevocationLoopIntegrationTest extends RefreshTestSupport {
   private static String ingestRow(String id, String keyId, long costCredits) {
     // muniu UsageRow 使用 PascalCase 字段名。
     return """
-        {"ID":"%s","RequestID":"r","TenantID":"t1","APIKeyID":"%s",
-         "Provider":"deepseek","ModelAlias":"deepseek-chat","UpstreamModel":"deepseek-chat",
-         "Stream":true,"Status":"ok","ErrorClass":"","PromptTokens":1,
-         "CompletionTokens":1,"ReasoningTokens":0,"CachedTokens":0,
-         "VisionTokens":0,"Estimated":false,
-         "CostCredits":%d,"Currency":"CNY","LatencyFirstTokenMs":1,
-         "LatencyTotalMs":1,"CreatedAt":"2026-09-12T00:00:00Z"}"""
+    {"ID":"%s","RequestID":"r","TenantID":"t1","APIKeyID":"%s",
+     "Provider":"deepseek","ModelAlias":"deepseek-chat","UpstreamModel":"deepseek-chat",
+     "Stream":true,"Status":"ok","ErrorClass":"","PromptTokens":1,
+     "CompletionTokens":1,"ReasoningTokens":0,"CachedTokens":0,
+     "VisionTokens":0,"Estimated":false,
+     "CostCredits":%d,"Currency":"CNY","LatencyFirstTokenMs":1,
+     "LatencyTotalMs":1,"CreatedAt":"2026-09-12T00:00:00Z"}\
+    """
         .formatted(id, keyId, costCredits);
   }
 }

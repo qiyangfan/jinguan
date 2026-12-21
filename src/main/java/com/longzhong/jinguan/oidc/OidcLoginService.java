@@ -186,11 +186,10 @@ public class OidcLoginService {
     Map<String, Object> body =
         http.post()
             .uri(tokenEndpoint)
-            .headers(
-                headers -> {
-                  headers.setBasicAuth(props.clientId(), props.clientSecret());
-                  headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
-                })
+            .headers(headers -> {
+              headers.setBasicAuth(props.clientId(), props.clientSecret());
+              headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+            })
             .body(form)
             .retrieve()
             .body(Map.class);

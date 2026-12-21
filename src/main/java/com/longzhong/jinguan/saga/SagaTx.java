@@ -27,11 +27,10 @@ class SagaTx {
 
   /** 读取一致快照(实体在事务内加载,字段均为即时值)。 */
   Snapshot read(String id) {
-    return tx.execute(
-        status ->
-            new Snapshot(
-                sagas.findById(id).orElseThrow(() -> new NotFoundException("流程不存在: " + id)),
-                steps.findBySagaIdOrderBySeqAsc(id)));
+    return tx.execute(status ->
+        new Snapshot(
+            sagas.findById(id).orElseThrow(() -> new NotFoundException("流程不存在: " + id)),
+            steps.findBySagaIdOrderBySeqAsc(id)));
   }
 
   Optional<ControlSagaEntity> findByIdempotencyKey(String key) {
@@ -39,39 +38,35 @@ class SagaTx {
   }
 
   void create(ControlSagaEntity saga, List<SagaStepEntity> sagaSteps) {
-    tx.executeWithoutResult(
-        status -> {
-          sagas.save(saga);
-          steps.saveAll(sagaSteps);
-        });
+    tx.executeWithoutResult(status -> {
+      sagas.save(saga);
+      steps.saveAll(sagaSteps);
+    });
   }
 
   void updateSaga(String id, Consumer<ControlSagaEntity> mutation) {
-    tx.executeWithoutResult(
-        status -> {
-          ControlSagaEntity saga =
-              sagas.findById(id).orElseThrow(() -> new NotFoundException("流程不存在: " + id));
-          mutation.accept(saga);
-          sagas.save(saga);
-        });
+    tx.executeWithoutResult(status -> {
+      ControlSagaEntity saga =
+          sagas.findById(id).orElseThrow(() -> new NotFoundException("流程不存在: " + id));
+      mutation.accept(saga);
+      sagas.save(saga);
+    });
   }
 
   void updateStep(String id, Consumer<SagaStepEntity> mutation) {
-    tx.executeWithoutResult(
-        status -> {
-          SagaStepEntity step =
-              steps.findById(id).orElseThrow(() -> new NotFoundException("流程步骤不存在: " + id));
-          mutation.accept(step);
-          steps.save(step);
-        });
+    tx.executeWithoutResult(status -> {
+      SagaStepEntity step =
+          steps.findById(id).orElseThrow(() -> new NotFoundException("流程步骤不存在: " + id));
+      mutation.accept(step);
+      steps.save(step);
+    });
   }
 
   void purge(String id) {
-    tx.executeWithoutResult(
-        status -> {
-          steps.deleteBySagaId(id);
-          sagas.deleteById(id);
-        });
+    tx.executeWithoutResult(status -> {
+      steps.deleteBySagaId(id);
+      sagas.deleteById(id);
+    });
   }
 
   /** 流程与步骤的一致性读快照。 */

@@ -59,31 +59,29 @@ public class PaymentExpiryScheduler {
 
   /** 分批推进至当前积压收敛完成或剩余批次不足。 */
   public void expireOverdueOrders(int batchLimit) {
-    scanTimer.record(
-        () -> {
-          Instant now = Instant.now();
-          int total = 0;
-          int rounds = 0;
-          int batch;
-          do {
-            var candidates = orders.findOverdue("CREATED", now, PageRequest.of(0, batchLimit));
-            batch = candidates.size();
-            if (batch == 0) {
-              break;
-            }
-            // 并发回调可能已支付部分订单，只计实际迁移数。
-            int updated =
-                orders.expireIfCreated(
-                    candidates.stream().map(MockOrderEntity::getOrderId).toList());
-            total += updated;
-            rounds++;
-          } while (batch == batchLimit);
-          long remaining = orders.countByStatusAndExpiresAtBefore("CREATED", now);
-          overdueBacklog.set(remaining);
-          if (total > 0) {
-            convergedCounter.increment(total);
-            log.info("支付订单过期收敛: {} 笔 CREATED → EXPIRED(共 {} 轮),剩余积压 {}", total, rounds, remaining);
-          }
-        });
+    scanTimer.record(() -> {
+      Instant now = Instant.now();
+      int total = 0;
+      int rounds = 0;
+      int batch;
+      do {
+        var candidates = orders.findOverdue("CREATED", now, PageRequest.of(0, batchLimit));
+        batch = candidates.size();
+        if (batch == 0) {
+          break;
+        }
+        // 并发回调可能已支付部分订单，只计实际迁移数。
+        int updated =
+            orders.expireIfCreated(candidates.stream().map(MockOrderEntity::getOrderId).toList());
+        total += updated;
+        rounds++;
+      } while (batch == batchLimit);
+      long remaining = orders.countByStatusAndExpiresAtBefore("CREATED", now);
+      overdueBacklog.set(remaining);
+      if (total > 0) {
+        convergedCounter.increment(total);
+        log.info("支付订单过期收敛: {} 笔 CREATED → EXPIRED(共 {} 轮),剩余积压 {}", total, rounds, remaining);
+      }
+    });
   }
 }

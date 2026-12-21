@@ -76,11 +76,10 @@ public class AlertDeliveryScheduler {
     }
     AlertEventEntity current = event.get();
     if (!webhook.enabled() && !email.enabled()) {
-      transaction.executeWithoutResult(
-          status -> {
-            current.failImmediately("未配置告警投递通道(webhook/email)");
-            repository.save(current);
-          });
+      transaction.executeWithoutResult(status -> {
+        current.failImmediately("未配置告警投递通道(webhook/email)");
+        repository.save(current);
+      });
       return;
     }
     List<String> failedChannels = new ArrayList<>(2);
@@ -93,17 +92,15 @@ public class AlertDeliveryScheduler {
         current.getId(),
         current.getType(),
         failedChannelSummary);
-    transaction.executeWithoutResult(
-        status -> {
-          repository
-              .findByIdForUpdate(id)
-              .filter(pendingEvent -> PENDING.equals(pendingEvent.getStatus()))
-              .ifPresent(
-                  pendingEvent -> {
-                    pendingEvent.markAttemptFailed(failedChannelSummary, properties.maxAttempts());
-                    repository.save(pendingEvent);
-                  });
-        });
+    transaction.executeWithoutResult(status -> {
+      repository
+          .findByIdForUpdate(id)
+          .filter(pendingEvent -> PENDING.equals(pendingEvent.getStatus()))
+          .ifPresent(pendingEvent -> {
+            pendingEvent.markAttemptFailed(failedChannelSummary, properties.maxAttempts());
+            repository.save(pendingEvent);
+          });
+    });
   }
 
   /** 按优先级尝试启用通道，并在任一通道成功后标记送达。 */
@@ -150,17 +147,15 @@ public class AlertDeliveryScheduler {
   }
 
   private void markDelivered(String id) {
-    transaction.executeWithoutResult(
-        status -> {
-          repository
-              .findByIdForUpdate(id)
-              .filter(pendingEvent -> PENDING.equals(pendingEvent.getStatus()))
-              .ifPresent(
-                  pendingEvent -> {
-                    pendingEvent.markDelivered();
-                    repository.save(pendingEvent);
-                  });
-        });
+    transaction.executeWithoutResult(status -> {
+      repository
+          .findByIdForUpdate(id)
+          .filter(pendingEvent -> PENDING.equals(pendingEvent.getStatus()))
+          .ifPresent(pendingEvent -> {
+            pendingEvent.markDelivered();
+            repository.save(pendingEvent);
+          });
+    });
   }
 
   @FunctionalInterface

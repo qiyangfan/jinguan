@@ -45,16 +45,13 @@ public class ServiceAuthService {
   /** 供控制台展示的目录项(不含任何密钥)。 */
   public List<DirectoryEntry> directory() {
     return properties.clients().entrySet().stream()
-        .map(
-            entry ->
-                new DirectoryEntry(
-                    entry.getKey(),
-                    entry.getValue().serviceId(),
-                    entry.getValue().scopeList(),
-                    entry.getValue().environment() == null
-                        ? "managed"
-                        : entry.getValue().environment(),
-                    entry.getValue().disabled()))
+        .map(entry ->
+            new DirectoryEntry(
+                entry.getKey(),
+                entry.getValue().serviceId(),
+                entry.getValue().scopeList(),
+                entry.getValue().environment() == null ? "managed" : entry.getValue().environment(),
+                entry.getValue().disabled()))
         .sorted(Comparator.comparing(DirectoryEntry::clientId))
         .toList();
   }

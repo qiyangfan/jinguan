@@ -25,20 +25,19 @@ public class SagaQueryService {
     ControlSagaEntity saga = snapshot.saga();
     List<SagaViews.StepView> stepViews =
         snapshot.steps().stream()
-            .map(
-                step ->
-                    new SagaViews.StepView(
-                        step.getSeq(),
-                        step.getName(),
-                        step.getKind(),
-                        step.getAction(),
-                        step.getStatus(),
-                        step.getCommandId(),
-                        step.getAttempts(),
-                        step.getError(),
-                        parse(step.getParamsJson()),
-                        step.getStartedAt(),
-                        step.getFinishedAt()))
+            .map(step ->
+                new SagaViews.StepView(
+                    step.getSeq(),
+                    step.getName(),
+                    step.getKind(),
+                    step.getAction(),
+                    step.getStatus(),
+                    step.getCommandId(),
+                    step.getAttempts(),
+                    step.getError(),
+                    parse(step.getParamsJson()),
+                    step.getStartedAt(),
+                    step.getFinishedAt()))
             .toList();
     return new SagaViews.SagaView(
         saga.getId(),

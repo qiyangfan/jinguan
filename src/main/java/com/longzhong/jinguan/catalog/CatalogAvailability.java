@@ -28,13 +28,12 @@ class CatalogAvailability {
       return new Index(false, Set.of());
     }
     Set<String> keys = new HashSet<>();
-    bots.forEach(
-        bot -> {
-          JsonNode key = bot.path("bot_key");
-          if (key.isTextual()) {
-            keys.add(key.asString());
-          }
-        });
+    bots.forEach(bot -> {
+      JsonNode key = bot.path("bot_key");
+      if (key.isTextual()) {
+        keys.add(key.asString());
+      }
+    });
     return new Index(true, Set.copyOf(keys));
   }
 

@@ -82,26 +82,25 @@ class WalletReplayAdjudicationTest {
     List<CompletableFuture<Void>> futures = new ArrayList<>();
     for (int i = 0; i < threads; i++) {
       futures.add(
-          CompletableFuture.runAsync(
-              () -> {
-                try {
-                  latch.await();
-                } catch (InterruptedException e) {
-                  throw new IllegalStateException("并发等待被中断", e);
-                }
-                try {
-                  var r =
-                      wallet.debit(
-                          subject, 60, WalletService.REASON_USAGE, "usage:replay-r3", null, null);
-                  if (r.replayed()) {
-                    replayed.incrementAndGet();
-                  }
-                } catch (InsufficientFundsException e) {
-                  rejected.incrementAndGet();
-                } catch (IdempotencyConflictException e) {
-                  conflicts.incrementAndGet();
-                }
-              }));
+          CompletableFuture.runAsync(() -> {
+            try {
+              latch.await();
+            } catch (InterruptedException e) {
+              throw new IllegalStateException("并发等待被中断", e);
+            }
+            try {
+              var r =
+                  wallet.debit(
+                      subject, 60, WalletService.REASON_USAGE, "usage:replay-r3", null, null);
+              if (r.replayed()) {
+                replayed.incrementAndGet();
+              }
+            } catch (InsufficientFundsException e) {
+              rejected.incrementAndGet();
+            } catch (IdempotencyConflictException e) {
+              conflicts.incrementAndGet();
+            }
+          }));
     }
     latch.countDown();
     CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();

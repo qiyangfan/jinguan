@@ -90,15 +90,14 @@ public class WalletService {
     long signed = -requirePositive(amountCredits);
     boolean outerTxActive = TransactionSynchronizationManager.isActualTransactionActive();
     try {
-      return tx.execute(
-          status -> {
-            var existing = ledger.findByRefId(refId);
-            if (existing.isPresent()) {
-              return writer.adjudicate(existing.get(), subject, signed, reason);
-            }
-            return insertIfAffordable(
-                subject, signed, amountCredits, reason, refId, note, operatorSubject);
-          });
+      return tx.execute(status -> {
+        var existing = ledger.findByRefId(refId);
+        if (existing.isPresent()) {
+          return writer.adjudicate(existing.get(), subject, signed, reason);
+        }
+        return insertIfAffordable(
+            subject, signed, amountCredits, reason, refId, note, operatorSubject);
+      });
     } catch (InsufficientFundsException e) {
       suspension.markSuspended(subject); // 扣账回滚后，在同一用户锁内单独标记停服。
       throw e;
@@ -107,14 +106,13 @@ public class WalletService {
         throw e; // 外层事务已标记回滚，交由渠道重试时重放。
       }
       // 独立事务下重读唯一约束胜方，裁决为重放或载荷冲突。
-      return tx.execute(
-          status -> {
-            var existing = ledger.findByRefId(refId);
-            if (existing.isEmpty()) {
-              throw e; // 重读无分录，说明完整性错误并非唯一键竞争。
-            }
-            return writer.adjudicate(existing.get(), subject, signed, reason);
-          });
+      return tx.execute(status -> {
+        var existing = ledger.findByRefId(refId);
+        if (existing.isEmpty()) {
+          throw e; // 重读无分录，说明完整性错误并非唯一键竞争。
+        }
+        return writer.adjudicate(existing.get(), subject, signed, reason);
+      });
     }
   }
 
@@ -158,22 +156,20 @@ public class WalletService {
         () -> {
           boolean outerTxActive = TransactionSynchronizationManager.isActualTransactionActive();
           try {
-            return tx.execute(
-                status -> {
-                  EntryResult result =
-                      writer.insertOrReplay(subject, amount, reason, refId, note, operatorSubject);
-                  // 与入账同事务清除停服，避免充值成功后账号仍被停用。
-                  suspension.clearIfSuspended(subject);
-                  return result;
-                });
+            return tx.execute(status -> {
+              EntryResult result =
+                  writer.insertOrReplay(subject, amount, reason, refId, note, operatorSubject);
+              // 与入账同事务清除停服，避免充值成功后账号仍被停用。
+              suspension.clearIfSuspended(subject);
+              return result;
+            });
           } catch (DataIntegrityViolationException e) {
             if (outerTxActive) {
               throw e; // 外层事务已标记回滚，交由渠道重试时重放。
             }
             // 重读唯一约束胜方；重放不再清除停服状态。
-            return tx.execute(
-                status ->
-                    writer.insertOrReplay(subject, amount, reason, refId, note, operatorSubject));
+            return tx.execute(status ->
+                writer.insertOrReplay(subject, amount, reason, refId, note, operatorSubject));
           }
         });
   }

@@ -67,11 +67,10 @@ public abstract class ControlTestSupport extends RefreshTestSupport {
         MockMvcRequestBuilders.post(path)
             .contentType(MediaType.APPLICATION_JSON)
             .content(body)
-            .with(
-                request -> {
-                  request.setRemoteAddr(remoteAddr);
-                  return request;
-                });
+            .with(request -> {
+              request.setRemoteAddr(remoteAddr);
+              return request;
+            });
     if (token != null) {
       builder.header("Authorization", "Bearer " + token);
     }

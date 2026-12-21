@@ -47,14 +47,13 @@ class RegistryViewAssembler {
     List<RegistryViews.InstanceView> instanceViews =
         list.stream()
             .sorted(Comparator.comparing(ServiceInstanceEntity::getInstanceId))
-            .map(
-                instance ->
-                    new RegistryViews.InstanceView(
-                        instance.getInstanceId(),
-                        instance.getEnvironment(),
-                        instance.getVersion(),
-                        instance.getLastSeenAt(),
-                        healthOf(instance.getLastSeenAt())))
+            .map(instance ->
+                new RegistryViews.InstanceView(
+                    instance.getInstanceId(),
+                    instance.getEnvironment(),
+                    instance.getVersion(),
+                    instance.getLastSeenAt(),
+                    healthOf(instance.getLastSeenAt())))
             .toList();
     Set<String> capabilities = new TreeSet<>();
     Set<String> adminCapabilities = new TreeSet<>();

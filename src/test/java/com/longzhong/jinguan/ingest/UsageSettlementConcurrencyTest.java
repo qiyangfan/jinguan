@@ -36,25 +36,23 @@ class UsageSettlementConcurrencyTest extends UsageSettlementTestSupport {
 
     var start = new CountDownLatch(1);
     CompletableFuture<Void> online =
-        CompletableFuture.runAsync(
-            () -> {
-              try {
-                start.await();
-              } catch (InterruptedException e) {
-                throw new IllegalStateException("并发等待被中断", e);
-              }
-              ingest.accept(List.of(row("rec-7", "mk-r7", 100))); // 数据面重投
-            });
+        CompletableFuture.runAsync(() -> {
+          try {
+            start.await();
+          } catch (InterruptedException e) {
+            throw new IllegalStateException("并发等待被中断", e);
+          }
+          ingest.accept(List.of(row("rec-7", "mk-r7", 100))); // 数据面重投
+        });
     CompletableFuture<Void> recovery =
-        CompletableFuture.runAsync(
-            () -> {
-              try {
-                start.await();
-              } catch (InterruptedException e) {
-                throw new IllegalStateException("并发等待被中断", e);
-              }
-              scheduler.recoverOnce();
-            });
+        CompletableFuture.runAsync(() -> {
+          try {
+            start.await();
+          } catch (InterruptedException e) {
+            throw new IllegalStateException("并发等待被中断", e);
+          }
+          scheduler.recoverOnce();
+        });
     start.countDown();
     online.get(10, TimeUnit.SECONDS);
     recovery.get(10, TimeUnit.SECONDS);
