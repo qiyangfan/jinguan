@@ -68,15 +68,14 @@ public class IngestController {
       throw new IllegalArgumentException("rows 必须是数组");
     }
     List<IngestUsageRow> parsed = new ArrayList<>();
-    rows.forEach(
-        element -> {
-          StrictJson.requireOnly(element, IngestUsageRow.FIELDS);
-          try {
-            parsed.add(mapper.treeToValue(element, IngestUsageRow.class));
-          } catch (JacksonException e) {
-            throw new IllegalArgumentException("用量行格式非法", e);
-          }
-        });
+    rows.forEach(element -> {
+      StrictJson.requireOnly(element, IngestUsageRow.FIELDS);
+      try {
+        parsed.add(mapper.treeToValue(element, IngestUsageRow.class));
+      } catch (JacksonException e) {
+        throw new IllegalArgumentException("用量行格式非法", e);
+      }
+    });
     return parsed;
   }
 }

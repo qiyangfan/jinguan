@@ -176,11 +176,10 @@ public class EntitlementService {
     TenantPlanBindingEntity binding =
         bindings
             .findByTenantId(tenantId)
-            .map(
-                existing -> {
-                  existing.rebind(plan.getId());
-                  return existing;
-                })
+            .map(existing -> {
+              existing.rebind(plan.getId());
+              return existing;
+            })
             .orElseGet(() -> TenantPlanBindingEntity.bind(tenantId, plan.getId()));
     bindings.save(binding);
     long version = versions.bump();

@@ -66,7 +66,8 @@ class DemoLoopIntegrationTest extends RefreshTestSupport {
                     .content(
                         """
                         {"subject":"sub-solvela","amountCredits":10000000000,
-                         "refId":"seed-1","note":"种子资金"}"""))
+                         "refId":"seed-1","note":"种子资金"}\
+                        """))
             .andExpect(jsonPath(BALANCE_PATH).value("10000000000"))
             .andReturn();
     Assertions.assertEquals(201, credited.getResponse().getStatus(), "入账应返回 201");
@@ -82,7 +83,8 @@ class DemoLoopIntegrationTest extends RefreshTestSupport {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(
                         """
-                        {"subject":"sub-solvela","amountCredits":10000000000,"refId":"seed-1"}"""))
+                        {"subject":"sub-solvela","amountCredits":10000000000,"refId":"seed-1"}\
+                        """))
             .andExpect(status().isCreated())
             .andExpect(jsonPath(BALANCE_PATH).value("10000000000")) // 重放不加钱
             .andReturn();
@@ -100,7 +102,8 @@ class DemoLoopIntegrationTest extends RefreshTestSupport {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(
                         """
-                        {"provider":"mock","amountCredits":2000000000,"currency":"CNY"}"""))
+                        {"provider":"mock","amountCredits":2000000000,"currency":"CNY"}\
+                        """))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.payUrl").exists())
             .andReturn();
@@ -125,18 +128,20 @@ class DemoLoopIntegrationTest extends RefreshTestSupport {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"keyId":"mk-test-1","subject":"sub-solvela"}"""))
+                    {"keyId":"mk-test-1","subject":"sub-solvela"}\
+                    """))
         .andExpect(status().isCreated());
     // muniu UsageRow 使用 PascalCase 字段名；信封带 source/schema_version。
     String row =
         """
-            {"ID":"u-1","RequestID":"r-1","TenantID":"t1","APIKeyID":"mk-test-1",
-             "Provider":"deepseek","ModelAlias":"deepseek-chat","UpstreamModel":"deepseek-chat",
-             "Stream":true,"Status":"ok","ErrorClass":"","PromptTokens":100,
-             "CompletionTokens":50,"ReasoningTokens":0,"CachedTokens":0,
-             "VisionTokens":0,"Estimated":false,
-             "CostCredits":300000000,"Currency":"CNY","LatencyFirstTokenMs":120,
-             "LatencyTotalMs":900,"CreatedAt":"2026-09-12T00:00:00Z"}""";
+        {"ID":"u-1","RequestID":"r-1","TenantID":"t1","APIKeyID":"mk-test-1",
+         "Provider":"deepseek","ModelAlias":"deepseek-chat","UpstreamModel":"deepseek-chat",
+         "Stream":true,"Status":"ok","ErrorClass":"","PromptTokens":100,
+         "CompletionTokens":50,"ReasoningTokens":0,"CachedTokens":0,
+         "VisionTokens":0,"Estimated":false,
+         "CostCredits":300000000,"Currency":"CNY","LatencyFirstTokenMs":120,
+         "LatencyTotalMs":900,"CreatedAt":"2026-09-12T00:00:00Z"}\
+        """;
     IngestTestSupport.usage(mvc, row)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.accepted").value(1));
@@ -163,9 +168,10 @@ class DemoLoopIntegrationTest extends RefreshTestSupport {
             .contentType(MediaType.APPLICATION_JSON)
             .content(
                 """
-                    {"currency":"CNY","inputCredits":1000000,"cachedInputCredits":500000,
-                     "outputCredits":2000000,"timezone":"Asia/Shanghai",
-                     "timeWindows":[{"window":"peak","multiplier":"1.5"}]}"""));
+                {"currency":"CNY","inputCredits":1000000,"cachedInputCredits":500000,
+                 "outputCredits":2000000,"timezone":"Asia/Shanghai",
+                 "timeWindows":[{"window":"peak","multiplier":"1.5"}]}\
+                """));
     // 管理视图字段、价格格式和倍率精度符合契约。
     MvcResult pricing =
         mvc.perform(get("/admin/pricing").header(AUTHORIZATION, BEARER + adminToken))

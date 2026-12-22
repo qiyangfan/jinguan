@@ -181,36 +181,29 @@ public class UsageEventService {
   @Transactional(readOnly = true)
   public List<AggregateView> queryAggregates(UsageAggregateQuery query) {
     return dailyAggregates.findByDayBetweenOrderByDayAscSourceAsc(query.from(), query.to()).stream()
-        .filter(
-            a ->
-                query.source() == null
-                    || query.source().isBlank()
-                    || query.source().equals(a.getSource()))
-        .filter(
-            a ->
-                query.tenant() == null
-                    || query.tenant().isBlank()
-                    || query.tenant().equals(a.getTenantKey()))
-        .filter(
-            a ->
-                query.subject() == null
-                    || query.subject().isBlank()
-                    || query.subject().equals(a.getSubject()))
-        .filter(
-            a ->
-                query.model() == null
-                    || query.model().isBlank()
-                    || query.model().equals(a.getModel()))
-        .map(
-            a ->
-                new AggregateView(
-                    a.getSource(),
-                    a.getTenantKey(),
-                    a.getSubject(),
-                    a.getModel(),
-                    a.getMetric(),
-                    a.getDay(),
-                    a.getQuantity()))
+        .filter(a ->
+            query.source() == null
+                || query.source().isBlank()
+                || query.source().equals(a.getSource()))
+        .filter(a ->
+            query.tenant() == null
+                || query.tenant().isBlank()
+                || query.tenant().equals(a.getTenantKey()))
+        .filter(a ->
+            query.subject() == null
+                || query.subject().isBlank()
+                || query.subject().equals(a.getSubject()))
+        .filter(a ->
+            query.model() == null || query.model().isBlank() || query.model().equals(a.getModel()))
+        .map(a ->
+            new AggregateView(
+                a.getSource(),
+                a.getTenantKey(),
+                a.getSubject(),
+                a.getModel(),
+                a.getMetric(),
+                a.getDay(),
+                a.getQuantity()))
         .toList();
   }
 

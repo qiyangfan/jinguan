@@ -64,20 +64,19 @@ final class ContractFiles {
   private static void collect(JsonNode node, Path file, List<String> violations) {
     if (node.isObject()) {
       node.fields()
-          .forEachRemaining(
-              entry -> {
-                String name = entry.getKey();
-                if (SENSITIVE.matcher(name.toLowerCase(Locale.ROOT)).matches()) {
-                  violations.add(file.getFileName() + ":" + name);
-                }
-                if (PROPERTIES_KEY.equals(name)) {
-                  entry
-                      .getValue()
-                      .fieldNames()
-                      .forEachRemaining(prop -> checkProperty(prop, file, violations));
-                }
-                collect(entry.getValue(), file, violations);
-              });
+          .forEachRemaining(entry -> {
+            String name = entry.getKey();
+            if (SENSITIVE.matcher(name.toLowerCase(Locale.ROOT)).matches()) {
+              violations.add(file.getFileName() + ":" + name);
+            }
+            if (PROPERTIES_KEY.equals(name)) {
+              entry
+                  .getValue()
+                  .fieldNames()
+                  .forEachRemaining(prop -> checkProperty(prop, file, violations));
+            }
+            collect(entry.getValue(), file, violations);
+          });
     } else if (node.isArray()) {
       node.forEach(child -> collect(child, file, violations));
     }

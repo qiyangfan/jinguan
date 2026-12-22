@@ -59,20 +59,19 @@ class WalletConcurrencyTest {
     for (int i = 0; i < threads; i++) {
       final String ref = "conc-d-" + i;
       futures.add(
-          CompletableFuture.runAsync(
-              () -> {
-                try {
-                  latch.await();
-                } catch (InterruptedException e) {
-                  throw new IllegalStateException("并发等待被中断", e);
-                }
-                try {
-                  wallet.debit(subject, perDebit, WalletService.REASON_USAGE, ref, null, null);
-                  success.incrementAndGet();
-                } catch (InsufficientFundsException e) {
-                  rejected.incrementAndGet();
-                }
-              }));
+          CompletableFuture.runAsync(() -> {
+            try {
+              latch.await();
+            } catch (InterruptedException e) {
+              throw new IllegalStateException("并发等待被中断", e);
+            }
+            try {
+              wallet.debit(subject, perDebit, WalletService.REASON_USAGE, ref, null, null);
+              success.incrementAndGet();
+            } catch (InsufficientFundsException e) {
+              rejected.incrementAndGet();
+            }
+          }));
     }
     latch.countDown();
     CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
@@ -129,27 +128,21 @@ class WalletConcurrencyTest {
     List<CompletableFuture<Void>> futures = new ArrayList<>();
     for (int i = 0; i < threads; i++) {
       futures.add(
-          CompletableFuture.runAsync(
-              () -> {
-                try {
-                  latch.await();
-                } catch (InterruptedException e) {
-                  throw new IllegalStateException("并发等待被中断", e);
-                }
-                var r =
-                    wallet.credit(
-                        subject,
-                        50_000,
-                        WalletService.REASON_MANUAL_TOPUP,
-                        "conc-dup-ref",
-                        null,
-                        null);
-                if (r.replayed()) {
-                  replayed.incrementAndGet();
-                } else {
-                  accepted.incrementAndGet();
-                }
-              }));
+          CompletableFuture.runAsync(() -> {
+            try {
+              latch.await();
+            } catch (InterruptedException e) {
+              throw new IllegalStateException("并发等待被中断", e);
+            }
+            var r =
+                wallet.credit(
+                    subject, 50_000, WalletService.REASON_MANUAL_TOPUP, "conc-dup-ref", null, null);
+            if (r.replayed()) {
+              replayed.incrementAndGet();
+            } else {
+              accepted.incrementAndGet();
+            }
+          }));
     }
     latch.countDown();
     // 任一任务异常(约束违例裸 500 化)在此即失败

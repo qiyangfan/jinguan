@@ -237,7 +237,8 @@ class OpsMetricsIntegrationTest extends OpsMetricsTestSupport {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(
                         """
-                        {"provider":"mock","amountCredits":2000000000,"currency":"CNY"}"""))
+                        {"provider":"mock","amountCredits":2000000000,"currency":"CNY"}\
+                        """))
             .andReturn();
     String orderId = JsonPath.read(order.getResponse().getContentAsString(), "$.orderId");
 

@@ -27,34 +27,32 @@ public class LeaseService {
   /** 尝试获取或续租;返回是否持有。 */
   public boolean tryAcquire(String name, Duration ttl) {
     Boolean acquired =
-        requiresNew.execute(
-            status -> {
-              Instant now = Instant.now();
-              Instant until = now.plus(ttl);
-              var existing = leases.findWithLockByName(name);
-              if (existing.isEmpty()) {
-                leases.save(SchedulerLeaseEntity.held(name, owner, until));
-                return true;
-              }
-              var lease = existing.get();
-              if (!owner.equals(lease.getOwner()) && lease.getExpiresAt().isAfter(now)) {
-                return false;
-              }
-              lease.takeOver(owner, until);
-              leases.save(lease);
-              return true;
-            });
+        requiresNew.execute(status -> {
+          Instant now = Instant.now();
+          Instant until = now.plus(ttl);
+          var existing = leases.findWithLockByName(name);
+          if (existing.isEmpty()) {
+            leases.save(SchedulerLeaseEntity.held(name, owner, until));
+            return true;
+          }
+          var lease = existing.get();
+          if (!owner.equals(lease.getOwner()) && lease.getExpiresAt().isAfter(now)) {
+            return false;
+          }
+          lease.takeOver(owner, until);
+          leases.save(lease);
+          return true;
+        });
     return Boolean.TRUE.equals(acquired);
   }
 
   /** 释放租约(仅当仍由本进程持有)。 */
   public void release(String name) {
-    requiresNew.executeWithoutResult(
-        status ->
-            leases
-                .findWithLockByName(name)
-                .filter(lease -> owner.equals(lease.getOwner()))
-                .ifPresent(lease -> lease.takeOver("released", Instant.EPOCH)));
+    requiresNew.executeWithoutResult(status ->
+        leases
+            .findWithLockByName(name)
+            .filter(lease -> owner.equals(lease.getOwner()))
+            .ifPresent(lease -> lease.takeOver("released", Instant.EPOCH)));
   }
 
   public String ownerId() {

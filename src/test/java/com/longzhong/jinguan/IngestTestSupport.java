@@ -56,11 +56,10 @@ public final class IngestTestSupport {
                     + ",\"rows\":["
                     + rowsJson
                     + "]}")
-            .with(
-                request -> {
-                  request.setRemoteAddr(REMOTE_ADDR);
-                  return request;
-                });
+            .with(request -> {
+              request.setRemoteAddr(REMOTE_ADDR);
+              return request;
+            });
     if (token != null) {
       builder.header("Authorization", "Bearer " + token);
     }

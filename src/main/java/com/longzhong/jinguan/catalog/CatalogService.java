@@ -163,15 +163,14 @@ public class CatalogService {
         entries.findAll().stream()
             .filter(CatalogEntryEntity::isEnabled)
             .sorted(java.util.Comparator.comparing(CatalogEntryEntity::getEntryKey))
-            .map(
-                entity ->
-                    new CatalogViews.CatalogEntryRef(
-                        entity.getEntryKey(),
-                        entity.getBotKey(),
-                        entity.getVisibility(),
-                        tenantKeyOf(entity),
-                        entity.getEntitlementKey(),
-                        entity.isFeatured()))
+            .map(entity ->
+                new CatalogViews.CatalogEntryRef(
+                    entity.getEntryKey(),
+                    entity.getBotKey(),
+                    entity.getVisibility(),
+                    tenantKeyOf(entity),
+                    entity.getEntitlementKey(),
+                    entity.isFeatured()))
             .toList();
     return new CatalogViews.CatalogSnapshot(refs.size(), refs);
   }

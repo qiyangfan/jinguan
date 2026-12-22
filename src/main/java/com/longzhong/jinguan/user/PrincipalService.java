@@ -32,10 +32,9 @@ public class PrincipalService {
       return syncRoleCache(existing.get(), role);
     }
     try {
-      return requiresNew.execute(
-          status ->
-              principals.saveAndFlush(
-                  PrincipalEntity.jit(subject, uniqueUsername(subject, preferredUsername), role)));
+      return requiresNew.execute(status ->
+          principals.saveAndFlush(
+              PrincipalEntity.jit(subject, uniqueUsername(subject, preferredUsername), role)));
     } catch (org.springframework.dao.DataIntegrityViolationException e) {
       // 并发首登:另一个请求已建同一 subject,重读并同步角色即为幂等结果。
       return principals.findById(subject).map(p -> syncRoleCache(p, role)).orElseThrow(() -> e);

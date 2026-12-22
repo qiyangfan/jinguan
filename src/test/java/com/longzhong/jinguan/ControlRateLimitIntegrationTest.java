@@ -217,14 +217,13 @@ class ControlRateLimitIntegrationTest extends ControlTestSupport {
             throw new ServletException("并发测试等待被打断", e);
           }
         };
-    executor.submit(
-        () -> {
-          try {
-            filter.doFilter(newRequest("10.9.9.20"), new MockHttpServletResponse(), blocking);
-          } catch (ServletException | IOException e) {
-            throw new IllegalStateException("首个并发请求失败", e);
-          }
-        });
+    executor.submit(() -> {
+      try {
+        filter.doFilter(newRequest("10.9.9.20"), new MockHttpServletResponse(), blocking);
+      } catch (ServletException | IOException e) {
+        throw new IllegalStateException("首个并发请求失败", e);
+      }
+    });
     expectTrue(entered.await(5, TimeUnit.SECONDS), "首个请求应进入业务链");
 
     MockHttpServletResponse second = new MockHttpServletResponse();
@@ -256,21 +255,19 @@ class ControlRateLimitIntegrationTest extends ControlTestSupport {
   private MockHttpServletRequestBuilder getTo(String path, String remoteAddr, String token) {
     return MockMvcRequestBuilders.get(path)
         .header("Authorization", "Bearer " + token)
-        .with(
-            request -> {
-              request.setRemoteAddr(remoteAddr);
-              return request;
-            });
+        .with(request -> {
+          request.setRemoteAddr(remoteAddr);
+          return request;
+        });
   }
 
   private MockHttpServletRequestBuilder postFrom(String path, String remoteAddr, String token) {
     return MockMvcRequestBuilders.post(path)
         .header("Authorization", "Bearer " + token)
-        .with(
-            request -> {
-              request.setRemoteAddr(remoteAddr);
-              return request;
-            });
+        .with(request -> {
+          request.setRemoteAddr(remoteAddr);
+          return request;
+        });
   }
 
   private MvcResult serviceGetFrom(String serviceId, String path, String remoteAddr)
@@ -279,11 +276,10 @@ class ControlRateLimitIntegrationTest extends ControlTestSupport {
             MockMvcRequestBuilders.get(path)
                 .header("Authorization", "Bearer " + SERVICE_TOKEN)
                 .header(SERVICE_ID_HEADER, serviceId)
-                .with(
-                    request -> {
-                      request.setRemoteAddr(remoteAddr);
-                      return request;
-                    }))
+                .with(request -> {
+                  request.setRemoteAddr(remoteAddr);
+                  return request;
+                }))
         .andReturn();
   }
 

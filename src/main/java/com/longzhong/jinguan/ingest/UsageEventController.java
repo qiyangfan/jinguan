@@ -85,14 +85,13 @@ public class UsageEventController {
     if (events.size() > MAX_EVENTS) {
       throw new IllegalArgumentException("events 不得超过 " + MAX_EVENTS + " 条");
     }
-    events.forEach(
-        element -> {
-          StrictJson.requireOnly(element, EVENT_FIELDS);
-          try {
-            inputs.add(mapper.treeToValue(element, UsageEventService.EventInput.class));
-          } catch (JacksonException e) {
-            throw new IllegalArgumentException("事件字段类型非法", e);
-          }
-        });
+    events.forEach(element -> {
+      StrictJson.requireOnly(element, EVENT_FIELDS);
+      try {
+        inputs.add(mapper.treeToValue(element, UsageEventService.EventInput.class));
+      } catch (JacksonException e) {
+        throw new IllegalArgumentException("事件字段类型非法", e);
+      }
+    });
   }
 }

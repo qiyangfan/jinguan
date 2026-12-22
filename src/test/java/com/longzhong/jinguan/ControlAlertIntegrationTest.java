@@ -358,16 +358,15 @@ class ControlAlertIntegrationTest extends ControlTestSupport {
     AtomicBoolean interruptedAfterDelivery = new AtomicBoolean();
     AtomicReference<RuntimeException> deliveryFailure = new AtomicReference<>();
     Thread delivery =
-        new Thread(
-            () -> {
-              try {
-                deliveryScheduler.deliverOne(id);
-              } catch (RuntimeException error) {
-                deliveryFailure.set(error);
-              } finally {
-                interruptedAfterDelivery.set(Thread.currentThread().isInterrupted());
-              }
-            });
+        new Thread(() -> {
+          try {
+            deliveryScheduler.deliverOne(id);
+          } catch (RuntimeException error) {
+            deliveryFailure.set(error);
+          } finally {
+            interruptedAfterDelivery.set(Thread.currentThread().isInterrupted());
+          }
+        });
     delivery.start();
     try {
       expectTrue(barrier.entered().await(5, TimeUnit.SECONDS), "webhook 投递应进入等待点");

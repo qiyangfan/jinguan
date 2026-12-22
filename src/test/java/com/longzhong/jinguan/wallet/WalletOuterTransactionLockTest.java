@@ -47,37 +47,35 @@ class WalletOuterTransactionLockTest {
     CountDownLatch recoveryDone = new CountDownLatch(1);
 
     CompletableFuture<Void> recovery =
-        CompletableFuture.runAsync(
-            () -> {
-              try {
-                try {
-                  creditReturned.await(5, TimeUnit.SECONDS);
-                } catch (InterruptedException e) {
-                  throw new IllegalStateException("恢复等待被中断", e);
-                }
-                recoveryStarted.countDown();
-                wallet.debit(
-                    subject, DEBIT, WalletService.REASON_USAGE, "usage:outertx-r1", null, null);
-              } finally {
-                recoveryDone.countDown();
-              }
-            });
-
-    outer.execute(
-        status -> {
-          // 模拟支付监听器在外层事务提交前入账。
-          wallet.credit(
-              subject, CREDIT, WalletService.REASON_PAYMENT_TOPUP, "pay:outertx-1", null, null);
-          creditReturned.countDown(); // credit 已返回、外层尚未物理提交
+        CompletableFuture.runAsync(() -> {
           try {
-            Assertions.assertTrue(recoveryStarted.await(5, TimeUnit.SECONDS), "恢复线程应已发起");
-            // 恢复线程必须等待外层事务结束后再读取余额。
-            Assertions.assertFalse(recoveryDone.await(1, TimeUnit.SECONDS), "外层提交前恢复线程不应完成");
-          } catch (InterruptedException e) {
-            throw new IllegalStateException("恢复等待被中断", e);
+            try {
+              creditReturned.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+              throw new IllegalStateException("恢复等待被中断", e);
+            }
+            recoveryStarted.countDown();
+            wallet.debit(
+                subject, DEBIT, WalletService.REASON_USAGE, "usage:outertx-r1", null, null);
+          } finally {
+            recoveryDone.countDown();
           }
-          return null; // 此处返回才触发物理提交
         });
+
+    outer.execute(status -> {
+      // 模拟支付监听器在外层事务提交前入账。
+      wallet.credit(
+          subject, CREDIT, WalletService.REASON_PAYMENT_TOPUP, "pay:outertx-1", null, null);
+      creditReturned.countDown(); // credit 已返回、外层尚未物理提交
+      try {
+        Assertions.assertTrue(recoveryStarted.await(5, TimeUnit.SECONDS), "恢复线程应已发起");
+        // 恢复线程必须等待外层事务结束后再读取余额。
+        Assertions.assertFalse(recoveryDone.await(1, TimeUnit.SECONDS), "外层提交前恢复线程不应完成");
+      } catch (InterruptedException e) {
+        throw new IllegalStateException("恢复等待被中断", e);
+      }
+      return null; // 此处返回才触发物理提交
+    });
 
     Assertions.assertTrue(recoveryDone.await(10, TimeUnit.SECONDS), "恢复线程应在提交后完成");
     recovery.get(10, TimeUnit.SECONDS);
@@ -91,13 +89,12 @@ class WalletOuterTransactionLockTest {
     String subject = newUser("outertx-u2");
     TransactionTemplate outer = new TransactionTemplate(tm);
 
-    outer.execute(
-        status -> {
-          wallet.credit(
-              subject, CREDIT, WalletService.REASON_PAYMENT_TOPUP, "pay:outertx-rb", null, null);
-          status.setRollbackOnly(); // 外层回滚:未提交的入账与停服清除均不得生效
-          return null;
-        });
+    outer.execute(status -> {
+      wallet.credit(
+          subject, CREDIT, WalletService.REASON_PAYMENT_TOPUP, "pay:outertx-rb", null, null);
+      status.setRollbackOnly(); // 外层回滚:未提交的入账与停服清除均不得生效
+      return null;
+    });
 
     assertEquals(0, wallet.balance(subject), "回滚后入账不生效");
     // 外层事务结束后，同用户仍可继续资金操作。

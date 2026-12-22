@@ -26,15 +26,14 @@ public class KeyRevocationService {
   public boolean revoke(final String keyId, final String reason, final String operatorSubject) {
     try {
       return Boolean.TRUE.equals(
-          tx.execute(
-              status -> {
-                if (revocations.existsByKeyId(keyId)) {
-                  return true;
-                }
-                revocations.save(KeyRevocationEntity.of(keyId, reason, operatorSubject));
-                suspension.bumpKeyRevocationVersion();
-                return false;
-              }));
+          tx.execute(status -> {
+            if (revocations.existsByKeyId(keyId)) {
+              return true;
+            }
+            revocations.save(KeyRevocationEntity.of(keyId, reason, operatorSubject));
+            suspension.bumpKeyRevocationVersion();
+            return false;
+          }));
     } catch (DataIntegrityViolationException e) {
       // 并发吊销同一 key 时重读胜方；其他完整性错误继续抛出。
       Boolean replayed = tx.execute(status -> revocations.existsByKeyId(keyId));

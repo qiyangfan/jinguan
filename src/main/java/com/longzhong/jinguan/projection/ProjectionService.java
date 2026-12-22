@@ -75,15 +75,13 @@ public class ProjectionService {
       String sanitized = sanitize(raw.sectionsJson()).toString();
       ServiceProjectionEntity entity =
           cached
-              .map(
-                  existing -> {
-                    existing.refresh(raw.etag(), raw.version(), raw.observedAt(), sanitized);
-                    return existing;
-                  })
-              .orElseGet(
-                  () ->
-                      ServiceProjectionEntity.of(
-                          serviceId, raw.etag(), raw.version(), raw.observedAt(), sanitized));
+              .map(existing -> {
+                existing.refresh(raw.etag(), raw.version(), raw.observedAt(), sanitized);
+                return existing;
+              })
+              .orElseGet(() ->
+                  ServiceProjectionEntity.of(
+                      serviceId, raw.etag(), raw.version(), raw.observedAt(), sanitized));
       return viewOf(projections.save(entity), true);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
@@ -158,11 +156,10 @@ public class ProjectionService {
   private Object redactValue(Object value) {
     if (value instanceof Map<?, ?> map) {
       Map<String, Object> result = new LinkedHashMap<>();
-      map.forEach(
-          (key, nested) -> {
-            String name = String.valueOf(key);
-            result.put(name, SENSITIVE_KEY.matcher(name).matches() ? MASK : redactValue(nested));
-          });
+      map.forEach((key, nested) -> {
+        String name = String.valueOf(key);
+        result.put(name, SENSITIVE_KEY.matcher(name).matches() ? MASK : redactValue(nested));
+      });
       return result;
     }
     if (value instanceof List<?> list) {

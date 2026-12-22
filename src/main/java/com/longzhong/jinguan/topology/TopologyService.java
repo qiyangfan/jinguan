@@ -73,39 +73,36 @@ public class TopologyService {
     List<ProviderDef> providerDefs =
         providers.findAll().stream()
             .sorted(Comparator.comparing(TopologyProviderEntity::getName))
-            .map(
-                e ->
-                    new ProviderDef(
-                        e.getName(),
-                        e.getAdapter(),
-                        e.getBaseUrl(),
-                        List.of(codec.deserialize(e.getKeysJson(), KeyRef[].class)),
-                        e.getWeight(),
-                        e.getPriority()))
+            .map(e ->
+                new ProviderDef(
+                    e.getName(),
+                    e.getAdapter(),
+                    e.getBaseUrl(),
+                    List.of(codec.deserialize(e.getKeysJson(), KeyRef[].class)),
+                    e.getWeight(),
+                    e.getPriority()))
             .toList();
     Map<String, List<RouteCandidate>> routeDefs = new LinkedHashMap<>();
     routes.findAll().stream()
         .sorted(Comparator.comparing(TopologyRouteEntity::getAlias))
-        .forEach(
-            e ->
-                routeDefs.put(
-                    e.getAlias(),
-                    List.of(codec.deserialize(e.getCandidatesJson(), RouteCandidate[].class))));
+        .forEach(e ->
+            routeDefs.put(
+                e.getAlias(),
+                List.of(codec.deserialize(e.getCandidatesJson(), RouteCandidate[].class))));
     List<CapabilityDef> modelDefs =
         models.findAll().stream()
             .sorted(
                 Comparator.comparing(TopologyModelEntity::getProvider)
                     .thenComparing(TopologyModelEntity::getModel))
-            .map(
-                e ->
-                    new CapabilityDef(
-                        e.getProvider(),
-                        e.getModel(),
-                        e.getDropParamsJson() == null
-                            ? List.of()
-                            : List.of(codec.deserialize(e.getDropParamsJson(), String[].class)),
-                        e.isThinkingLock(),
-                        e.getMaxOutputTokens()))
+            .map(e ->
+                new CapabilityDef(
+                    e.getProvider(),
+                    e.getModel(),
+                    e.getDropParamsJson() == null
+                        ? List.of()
+                        : List.of(codec.deserialize(e.getDropParamsJson(), String[].class)),
+                    e.isThinkingLock(),
+                    e.getMaxOutputTokens()))
             .toList();
     return new TopologyPayload(providerDefs, routeDefs, modelDefs);
   }
