@@ -27,6 +27,11 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    groups:
+      # codeql-action 的 init/analyze 要求工作流内所有 step 同版本,
+      # 单独升级会互相绊红(报 "must use the same version"),须联合成一个 PR。
+      codeql-action:
+        patterns: ["github/codeql-action*"]
 
   # 基础镜像按 digest 固定,此处负责摘要与标签轮换。
   - package-ecosystem: docker
