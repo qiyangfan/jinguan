@@ -1342,7 +1342,7 @@ export interface components {
             action?: string;
             /** Format: int32 */
             actionSchemaVersion?: number;
-            params?: Record<string, never>;
+            params?: components["schemas"]["JsonNode"];
             reason?: string;
             actor?: string;
             status?: string;
@@ -1351,7 +1351,7 @@ export interface components {
             /** Format: int32 */
             maxAttempts?: number;
             claimedBy?: string;
-            result?: Record<string, never>;
+            result?: components["schemas"]["JsonNode"];
             error?: string;
             /** Format: date-time */
             createdAt?: string;
@@ -1360,6 +1360,7 @@ export interface components {
             /** Format: date-time */
             finishedAt?: string;
         };
+        JsonNode: unknown;
         OperationalAlert: {
             type: string;
             severity?: string;
@@ -1402,7 +1403,7 @@ export interface components {
             status?: string;
             reason?: string;
             actor?: string;
-            context?: Record<string, never>;
+            context?: components["schemas"]["JsonNode"];
             /** Format: date-time */
             createdAt?: string;
             /** Format: date-time */
@@ -1423,7 +1424,7 @@ export interface components {
             /** Format: int32 */
             attempts?: number;
             error?: string;
-            params?: Record<string, never>;
+            params?: components["schemas"]["JsonNode"];
             /** Format: date-time */
             startedAt?: string;
             /** Format: date-time */
@@ -1567,7 +1568,7 @@ export interface components {
             observedAt?: string;
             /** Format: date-time */
             fetchedAt?: string;
-            sections?: Record<string, never>;
+            sections?: components["schemas"]["JsonNode"];
         };
         DirectoryEntry: {
             clientId?: string;
