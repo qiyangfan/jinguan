@@ -1,20 +1,20 @@
 package com.longzhong.jinguan.catalog;
 
+import com.longzhong.jinguan.common.ChangeReason;
+import com.longzhong.jinguan.common.DomainKeys;
+import com.longzhong.jinguan.common.EntitlementKeys;
 import com.longzhong.jinguan.registry.ServiceRegistryService;
 import com.longzhong.jinguan.tenant.TenantQueryService;
 import java.util.Locale;
 import java.util.Set;
-import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 /** 目录条目输入校验:可见性/租户/权益键/运营字段;不复制 Bot 定义。 */
 @Component
 class CatalogValidation {
 
-  static final Pattern KEY = Pattern.compile("[a-z0-9][a-z0-9_.-]{1,63}");
   private static final Set<String> VISIBILITIES = Set.of("PUBLIC", "TENANT");
   private static final String TENANT_VISIBILITY = "TENANT";
-  private static final int MAX_ENTITLEMENT_KEY = 128;
 
   private final TenantQueryService tenants;
   private final ServiceRegistryService registry;
@@ -25,16 +25,11 @@ class CatalogValidation {
   }
 
   void requireReason(String reason) {
-    if (reason == null || reason.isBlank() || reason.length() > 512) {
-      throw new IllegalArgumentException("变更原因必填且不超过 512 字符");
-    }
+    ChangeReason.require(reason);
   }
 
   String requireEntryKey(String entryKey) {
-    if (entryKey == null || !KEY.matcher(entryKey).matches()) {
-      throw new IllegalArgumentException("entry_key 需匹配 [a-z0-9][a-z0-9_.-]{1,63}");
-    }
-    return entryKey;
+    return DomainKeys.requireLoose(entryKey, "entry_key");
   }
 
   String requireBotKey(String botKey) {
@@ -87,13 +82,7 @@ class CatalogValidation {
     if (entitlementKey == null || entitlementKey.isBlank()) {
       return null;
     }
-    if (entitlementKey.length() > MAX_ENTITLEMENT_KEY) {
-      throw new IllegalArgumentException("entitlementKey 不超过 128 字符");
-    }
-    if (!registry.capabilityCatalog().contains(entitlementKey)) {
-      throw new IllegalArgumentException("entitlementKey 未在服务注册能力目录中声明: " + entitlementKey);
-    }
-    return entitlementKey;
+    return EntitlementKeys.validate(entitlementKey, registry.capabilityCatalog());
   }
 
   /** 规范化后的条目字段;tenantId/tenantKey/entitlementKey 可为 null。 */

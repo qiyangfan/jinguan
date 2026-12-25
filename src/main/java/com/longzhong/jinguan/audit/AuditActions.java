@@ -21,6 +21,9 @@ public final class AuditActions {
   public static final String CATALOG_CREATE = "CATALOG_CREATE";
   public static final String CATALOG_UPDATE = "CATALOG_UPDATE";
   public static final String CATALOG_DISABLE = "CATALOG_DISABLE";
+  public static final String PRICING_CREATE = "PRICING_CREATE";
+  public static final String PRICING_UPDATE = "PRICING_UPDATE";
+  public static final String PRICING_DELETE = "PRICING_DELETE";
   public static final String SERVICE_REGISTER = "SERVICE_REGISTER";
   public static final String SERVICE_STALE_PURGE = "SERVICE_STALE_PURGE";
   public static final String SERVICE_AUTH_REJECT = "SERVICE_AUTH_REJECT";
@@ -51,6 +54,11 @@ public final class AuditActions {
   public static final String ALERT_ACK = "ALERT_ACK";
   public static final String ALERT_PURGE = "ALERT_PURGE";
   public static final String RATE_LIMITED = "RATE_LIMITED";
+  public static final String WALLET_CREDIT = "WALLET_CREDIT";
+  public static final String WALLET_DEBIT = "WALLET_DEBIT";
+  public static final String PRINCIPAL_DISABLE = "PRINCIPAL_DISABLE";
+  public static final String PRINCIPAL_ENABLE = "PRINCIPAL_ENABLE";
+  public static final String BREAK_GLASS_ISSUE = "BREAK_GLASS_ISSUE";
 
   private AuditActions() {}
 }

@@ -113,10 +113,8 @@ public class SagaStepEntity {
   }
 
   private static String truncate(String value) {
-    if (value == null) {
-      return "失败";
-    }
-    return value.substring(0, Math.min(value.length(), 1000));
+    // null 时落「失败」占位,截断上限 1000 统一走 DomainKeys。
+    return value == null ? "失败" : com.longzhong.jinguan.common.DomainKeys.truncate(value, 1000);
   }
 
   public String getId() {

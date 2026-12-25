@@ -1,10 +1,12 @@
 package com.longzhong.jinguan.payment;
 
 import com.longzhong.jinguan.common.MetricNames;
+import com.longzhong.jinguan.lease.LeaseService;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
@@ -21,6 +23,7 @@ public class PaymentExpiryScheduler {
   private static final Logger log = LoggerFactory.getLogger(PaymentExpiryScheduler.class);
 
   private final MockOrderRepository orders;
+  private final LeaseService leases;
   private final int batchSize;
   private final Counter convergedCounter;
   private final Timer scanTimer;
@@ -28,9 +31,11 @@ public class PaymentExpiryScheduler {
 
   public PaymentExpiryScheduler(
       MockOrderRepository orders,
+      LeaseService leases,
       MeterRegistry registry,
       @Value("${jinguan.payment.expiry-batch:500}") int batchSize) {
     this.orders = orders;
+    this.leases = leases;
     this.batchSize = Math.max(batchSize, 1);
     this.convergedCounter =
         Counter.builder(MetricNames.PAYMENT_EXPIRY_CONVERGED)
@@ -54,7 +59,7 @@ public class PaymentExpiryScheduler {
       initialDelayString = "${jinguan.payment.expiry-scan-seconds:30}",
       timeUnit = java.util.concurrent.TimeUnit.SECONDS)
   public void expireOverdueOrders() {
-    expireOverdueOrders(batchSize);
+    leases.run("payment-expiry", Duration.ofMinutes(5), () -> expireOverdueOrders(batchSize));
   }
 
   /** 分批推进至当前积压收敛完成或剩余批次不足。 */
@@ -65,7 +70,8 @@ public class PaymentExpiryScheduler {
       int rounds = 0;
       int batch;
       do {
-        var candidates = orders.findOverdue("CREATED", now, PageRequest.of(0, batchLimit));
+        var candidates =
+            orders.findOverdue(MockOrderStatus.CREATED, now, PageRequest.of(0, batchLimit));
         batch = candidates.size();
         if (batch == 0) {
           break;
@@ -76,7 +82,7 @@ public class PaymentExpiryScheduler {
         total += updated;
         rounds++;
       } while (batch == batchLimit);
-      long remaining = orders.countByStatusAndExpiresAtBefore("CREATED", now);
+      long remaining = orders.countByStatusAndExpiresAtBefore(MockOrderStatus.CREATED, now);
       overdueBacklog.set(remaining);
       if (total > 0) {
         convergedCounter.increment(total);

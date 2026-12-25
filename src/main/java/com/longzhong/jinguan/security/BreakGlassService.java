@@ -19,6 +19,7 @@ public class BreakGlassService {
 
   private final JwtService jwt;
   private final BreakGlassAuditRepository audits;
+  private final org.springframework.context.ApplicationEventPublisher events;
   private final boolean active;
   private final String tokenHash;
   private final Duration ttl;
@@ -26,11 +27,13 @@ public class BreakGlassService {
   public BreakGlassService(
       JwtService jwt,
       BreakGlassAuditRepository audits,
+      org.springframework.context.ApplicationEventPublisher events,
       @Value("${jinguan.break-glass.enabled:false}") boolean enabled,
       @Value("${jinguan.break-glass.token:}") String token,
       @Value("${jinguan.break-glass.ttl-minutes:15}") long ttlMinutes) {
     this.jwt = jwt;
     this.audits = audits;
+    this.events = events;
     this.active = enabled && token != null && !token.isBlank();
     this.tokenHash = sha256(token == null ? "" : token);
     this.ttl = Duration.ofMinutes(ttlMinutes);
@@ -49,10 +52,10 @@ public class BreakGlassService {
       throw new IllegalArgumentException("break-glass 不可用");
     }
     Instant now = Instant.now();
-    String access = jwt.issueAccess(SUBJECT, "break-glass", "ADMIN", now, now.plus(ttl));
     audits.save(new BreakGlassAudit(SUBJECT, sourceIp, now, now.plus(ttl)));
+    events.publishEvent(new BreakGlassIssuedEvent(SUBJECT, sourceIp, now, now.plus(ttl)));
     LOG.warn("break-glass issued sourceIp={} expiresAt={}", sourceIp, now.plus(ttl));
-    return access;
+    return jwt.issueAccess(SUBJECT, "break-glass", "ADMIN", now, now.plus(ttl));
   }
 
   private static boolean constantTimeEquals(String left, String right) {

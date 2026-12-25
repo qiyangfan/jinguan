@@ -1,5 +1,7 @@
 package com.longzhong.jinguan.tenant;
 
+import com.longzhong.jinguan.common.ChangeReason;
+import com.longzhong.jinguan.common.DomainKeys;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -7,30 +9,20 @@ import java.util.regex.Pattern;
 /** 租户域输入校验;失败抛 IllegalArgumentException(400)。 */
 final class TenantValidation {
 
-  static final Pattern TENANT_KEY = Pattern.compile("[a-z0-9][a-z0-9_-]{1,62}");
   static final Pattern SUBJECT =
       Pattern.compile(
           "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
   private static final Set<String> ROLES = Set.of("OWNER", "ADMIN", "MEMBER");
-  private static final int MAX_REASON = 512;
   private static final int MAX_NAME = 128;
 
   private TenantValidation() {}
 
   static void requireReason(String reason) {
-    if (reason == null || reason.isBlank()) {
-      throw new IllegalArgumentException("变更原因必填");
-    }
-    if (reason.length() > MAX_REASON) {
-      throw new IllegalArgumentException("变更原因过长(上限 512 字符)");
-    }
+    ChangeReason.require(reason);
   }
 
   static String requireTenantKey(String tenantKey) {
-    if (tenantKey == null || !TENANT_KEY.matcher(tenantKey).matches()) {
-      throw new IllegalArgumentException("tenant_key 需匹配 [a-z0-9][a-z0-9_-]{1,62}");
-    }
-    return tenantKey;
+    return DomainKeys.requireStrict(tenantKey, "tenant_key");
   }
 
   static void validateSubject(String subject) {

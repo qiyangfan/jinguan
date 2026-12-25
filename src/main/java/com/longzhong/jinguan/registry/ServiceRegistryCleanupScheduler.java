@@ -28,16 +28,13 @@ public class ServiceRegistryCleanupScheduler {
   }
 
   @Scheduled(
-      fixedDelayString = "${jinguan.registry.cleanup-interval-seconds:3600}000",
-      initialDelayString = "${jinguan.registry.cleanup-initial-delay-seconds:120}000")
+      fixedDelayString = "${jinguan.registry.cleanup-interval-seconds:3600}",
+      initialDelayString = "${jinguan.registry.cleanup-initial-delay-seconds:120}",
+      timeUnit = java.util.concurrent.TimeUnit.SECONDS)
   public void cleanup() {
-    if (!leases.tryAcquire(LEASE, Duration.ofMinutes(30))) {
-      return;
-    }
-    try {
-      registry.purgeStale(Instant.now().minus(retentionDays, ChronoUnit.DAYS));
-    } finally {
-      leases.release(LEASE);
-    }
+    leases.run(
+        LEASE,
+        Duration.ofMinutes(30),
+        () -> registry.purgeStale(Instant.now().minus(retentionDays, ChronoUnit.DAYS)));
   }
 }

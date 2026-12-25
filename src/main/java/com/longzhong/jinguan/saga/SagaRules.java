@@ -20,7 +20,7 @@ final class SagaRules {
   }
 
   static boolean isCommandFailed(String status) {
-    return CommandStatus.FAILED.equals(status) || CommandStatus.DEAD_LETTER.equals(status);
+    return CommandStatus.isFailed(status);
   }
 
   static boolean timedOut(SagaStepEntity step, int timeoutSeconds) {

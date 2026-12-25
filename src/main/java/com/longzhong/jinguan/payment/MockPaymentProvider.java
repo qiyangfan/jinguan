@@ -42,7 +42,8 @@ public class MockPaymentProvider implements PaymentProvider {
     if (payload == null || !orderId.equals(payload.orderId())) {
       return false;
     }
-    return "PAID".equalsIgnoreCase(payload.status());
+    // mock 渠道自己的回调状态词(恰好与本地订单状态同名),渠道适配层各管各的词汇。
+    return MockOrderStatus.PAID.equalsIgnoreCase(payload.status());
   }
 
   @Override

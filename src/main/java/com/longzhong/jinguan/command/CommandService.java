@@ -3,6 +3,8 @@ package com.longzhong.jinguan.command;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.common.ChangeReason;
+import com.longzhong.jinguan.common.DomainKeys;
 import com.longzhong.jinguan.serviceidentity.ServiceAuthService;
 import com.longzhong.jinguan.serviceidentity.ServicePrincipal;
 import java.time.Instant;
@@ -23,7 +25,6 @@ import tools.jackson.databind.JsonNode;
 public class CommandService {
 
   private static final String UNKNOWN_SERVICE = "serviceId 不在服务身份目录: ";
-  private static final int MAX_KEY_LENGTH = 128;
 
   private final ControlCommandRepository commands;
   private final CommandActionCatalog catalog;
@@ -82,29 +83,35 @@ public class CommandService {
     requireReason(reason);
     requireKnownService(serviceId);
     catalog.validate(action, actionSchemaVersion, params);
-    String key =
-        idempotencyKey == null || idempotencyKey.isBlank()
-            ? UUID.randomUUID().toString()
-            : idempotencyKey.trim();
-    if (key.length() > MAX_KEY_LENGTH) {
-      throw new IllegalArgumentException("idempotencyKey 不超过 128 字符");
-    }
+    String normalized = DomainKeys.normalizeIdempotencyKey(idempotencyKey);
+    // 未提供时生成随机键:命令幂等键在提交时必填一处唯一值。
+    String key = normalized == null ? UUID.randomUUID().toString() : normalized;
     var existing = commands.findByIdempotencyKey(key);
     if (existing.isPresent()) {
       return new SubmitResult(views.viewOf(existing.get()), true);
     }
     String paramsJson = params == null ? "{}" : params.toString();
-    ControlCommandEntity command =
-        commands.save(
-            ControlCommandEntity.pending(
-                serviceId,
-                action,
-                actionSchemaVersion,
-                paramsJson,
-                reason,
-                actorSubject,
-                key,
-                defaultMaxAttempts));
+    ControlCommandEntity command;
+    try {
+      command =
+          commands.save(
+              ControlCommandEntity.pending(
+                  serviceId,
+                  action,
+                  actionSchemaVersion,
+                  paramsJson,
+                  reason,
+                  actorSubject,
+                  key,
+                  defaultMaxAttempts));
+    } catch (org.springframework.dao.DataIntegrityViolationException e) {
+      // 并发同 key:唯一索引兜底,重读已存在命令返回重放
+      command =
+          commands
+              .findByIdempotencyKey(key)
+              .orElseThrow(() -> new IllegalStateException("命令幂等冲突", e));
+      return new SubmitResult(views.viewOf(command), true);
+    }
     recorder.record(
         actorOf(actorSubject),
         AuditActions.COMMAND_SUBMIT,
@@ -160,9 +167,7 @@ public class CommandService {
   }
 
   private static void requireReason(String reason) {
-    if (reason == null || reason.isBlank() || reason.length() > 512) {
-      throw new IllegalArgumentException("变更原因必填且不超过 512 字符");
-    }
+    ChangeReason.require(reason);
   }
 
   private static AuditActor actorOf(String actorSubject) {

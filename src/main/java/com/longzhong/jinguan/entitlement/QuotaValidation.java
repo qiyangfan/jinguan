@@ -1,17 +1,16 @@
 package com.longzhong.jinguan.entitlement;
 
+import com.longzhong.jinguan.common.DomainKeys;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 /** 配额维度校验:维度/单位/限值显式,维度唯一。 */
 @Component
 class QuotaValidation {
 
-  static final Pattern DIMENSION = Pattern.compile("[a-z][a-z0-9_.-]{1,63}");
   private static final int MAX_QUOTAS = 100;
   private static final int MAX_UNIT_LENGTH = 32;
 
@@ -42,12 +41,10 @@ class QuotaValidation {
   }
 
   private static String requireDimension(EntitlementViews.QuotaView quota) {
-    if (quota == null
-        || quota.dimension() == null
-        || !DIMENSION.matcher(quota.dimension()).matches()) {
+    if (quota == null) {
       throw new IllegalArgumentException("配额 dimension 需匹配 [a-z][a-z0-9_.-]{1,63}");
     }
-    return quota.dimension();
+    return DomainKeys.requireLoose(quota.dimension(), "配额 dimension");
   }
 
   private static String requireUnit(EntitlementViews.QuotaView quota) {

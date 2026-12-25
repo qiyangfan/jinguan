@@ -38,36 +38,32 @@ public class SagaScheduler {
   }
 
   @Scheduled(
-      fixedDelayString = "${jinguan.sagas.advance-interval-seconds:30}000",
-      initialDelayString = "${jinguan.sagas.advance-initial-delay-seconds:30}000")
+      fixedDelayString = "${jinguan.sagas.advance-interval-seconds:30}",
+      initialDelayString = "${jinguan.sagas.advance-initial-delay-seconds:30}",
+      timeUnit = java.util.concurrent.TimeUnit.SECONDS)
   public void advancePending() {
-    if (!leases.tryAcquire(ADVANCE_LEASE, Duration.ofMinutes(5))) {
-      return;
-    }
-    try {
-      for (String id : queries.pendingIds()) {
-        try {
-          sagas.advance(id);
-        } catch (RuntimeException e) {
-          log.warn("saga 推进失败 id={}: {}", id, e.getMessage());
-        }
-      }
-    } finally {
-      leases.release(ADVANCE_LEASE);
-    }
+    leases.run(
+        ADVANCE_LEASE,
+        Duration.ofMinutes(5),
+        () -> {
+          for (String id : queries.pendingIds()) {
+            try {
+              sagas.advance(id);
+            } catch (RuntimeException e) {
+              log.warn("saga 推进失败 id={}: {}", id, e.getMessage());
+            }
+          }
+        });
   }
 
   @Scheduled(
-      fixedDelayString = "${jinguan.sagas.cleanup-interval-seconds:3600}000",
-      initialDelayString = "${jinguan.sagas.cleanup-initial-delay-seconds:600}000")
+      fixedDelayString = "${jinguan.sagas.cleanup-interval-seconds:3600}",
+      initialDelayString = "${jinguan.sagas.cleanup-initial-delay-seconds:600}",
+      timeUnit = java.util.concurrent.TimeUnit.SECONDS)
   public void purge() {
-    if (!leases.tryAcquire(RETENTION_LEASE, Duration.ofMinutes(30))) {
-      return;
-    }
-    try {
-      lifecycle.purge(Instant.now().minus(retentionDays, ChronoUnit.DAYS));
-    } finally {
-      leases.release(RETENTION_LEASE);
-    }
+    leases.run(
+        RETENTION_LEASE,
+        Duration.ofMinutes(30),
+        () -> lifecycle.purge(Instant.now().minus(retentionDays, ChronoUnit.DAYS)));
   }
 }

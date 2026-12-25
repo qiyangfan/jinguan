@@ -11,16 +11,6 @@ import { ErrorAlert } from "@/components/error-alert";
 import { FormGrid } from "@/components/form-grid";
 import { FormRow } from "@/components/form-row";
 import { PageHeader } from "@/components/page-header";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,6 +23,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { ReasonActionDialog } from "@/components/control/reason-action-dialog";
 import { errorDetail } from "@/lib/api";
 import { yuanPerMillion2credits } from "@/lib/money";
 import type { PricingView, TimeWindow } from "@/lib/pricing-api";
@@ -46,6 +38,7 @@ interface UpsertForm {
   outputCredits: string;
   timezone: string;
   windows: TimeWindow[];
+  reason: string;
 }
 
 /** 仅支持数据面接受的 UTC 或 ±HH:MM 固定偏移。 */
@@ -67,6 +60,7 @@ const EMPTY: UpsertForm = {
   outputCredits: "",
   timezone: "+08:00",
   windows: [],
+  reason: "",
 };
 
 /** 最多 4 位小数；取值范围 (0,10] 在提交时另行校验。 */
@@ -159,6 +153,7 @@ export default function PricingPage() {
           window: w.window.trim(),
           multiplier: w.multiplier.trim(),
         })),
+        reason: form.reason.trim(),
       }),
     onSuccess: () => {
       setError("");
@@ -169,7 +164,7 @@ export default function PricingPage() {
   });
 
   const removeMut = useMutation({
-    mutationFn: remove,
+    mutationFn: ({ alias, reason }: { alias: string; reason: string }) => remove(alias, reason),
     onSuccess: () => {
       setError("");
       void queryClient.invalidateQueries({ queryKey: ["pricing"] });
@@ -192,6 +187,10 @@ export default function PricingPage() {
       );
       return;
     }
+    if (!form.reason.trim()) {
+      setError("请填写变更原因，将写入审计");
+      return;
+    }
     upsertMut.mutate();
   }
 
@@ -204,6 +203,7 @@ export default function PricingPage() {
       outputCredits: String(contract2Million(v.output)),
       timezone: v.timezone ?? "",
       windows: [...v.time_windows],
+      reason: "",
     });
   }
   const pricingActions: DataListAction<PricingView>[] = [
@@ -402,10 +402,24 @@ export default function PricingPage() {
               </Button>
             </FormRow>
 
+            <FormRow
+              label="变更原因"
+              htmlFor="pricing-reason"
+              help="说明为什么执行这次变更，将写入审计；必填"
+            >
+              <Textarea
+                id="pricing-reason"
+                value={form.reason}
+                onChange={(e) => setForm({ ...form, reason: e.target.value })}
+                maxLength={512}
+                placeholder="如：接入新模型、调整高峰倍率"
+              />
+            </FormRow>
+
             <Button
               type="submit"
               className="h-11 w-full md:h-9 md:w-auto"
-              disabled={upsertMut.isPending}
+              disabled={upsertMut.isPending || !form.reason.trim()}
             >
               {upsertMut.isPending ? "保存中…" : "保存"}
             </Button>
@@ -443,32 +457,19 @@ export default function PricingPage() {
         </CardContent>
       </Card>
 
-      <AlertDialog
-        open={pendingDelete !== null}
-        onOpenChange={(open) => !open && setPendingDelete(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>删除价目</AlertDialogTitle>
-            <AlertDialogDescription>
-              {`确认删除「${pendingDelete}」的价目?删除后约一分钟内数据面即按删除后价目生效,操作不可撤销。`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={removeMut.isPending}
-              onClick={() => {
-                if (pendingDelete) removeMut.mutate(pendingDelete);
-                setPendingDelete(null);
-              }}
-            >
-              删除
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {pendingDelete !== null ? (
+        <ReasonActionDialog
+          title="删除价目"
+          description={`确认删除「${pendingDelete}」的价目？删除后约一分钟内数据面即按删除后价目生效，操作不可撤销。`}
+          confirmLabel="删除"
+          pending={removeMut.isPending}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={(reason) => {
+            if (pendingDelete) removeMut.mutate({ alias: pendingDelete, reason });
+            setPendingDelete(null);
+          }}
+        />
+      ) : null}
     </section>
   );
 }

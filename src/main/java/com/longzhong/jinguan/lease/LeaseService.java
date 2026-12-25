@@ -55,6 +55,18 @@ public class LeaseService {
             .ifPresent(lease -> lease.takeOver("released", Instant.EPOCH)));
   }
 
+  /** 调度器骨架:抢到租约才执行,finally 必释放;未抢到静默跳过(另一实例在跑)。 */
+  public void run(String name, Duration ttl, Runnable work) {
+    if (!tryAcquire(name, ttl)) {
+      return;
+    }
+    try {
+      work.run();
+    } finally {
+      release(name);
+    }
+  }
+
   public String ownerId() {
     return owner;
   }

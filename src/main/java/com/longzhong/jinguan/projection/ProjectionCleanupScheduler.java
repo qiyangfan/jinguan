@@ -33,27 +33,27 @@ public class ProjectionCleanupScheduler {
   }
 
   @Scheduled(
-      fixedDelayString = "${jinguan.services.read.cleanup-interval-seconds:3600}000",
-      initialDelayString = "${jinguan.services.read.cleanup-initial-delay-seconds:180}000")
+      fixedDelayString = "${jinguan.services.read.cleanup-interval-seconds:3600}",
+      initialDelayString = "${jinguan.services.read.cleanup-initial-delay-seconds:180}",
+      timeUnit = java.util.concurrent.TimeUnit.SECONDS)
   public void cleanup() {
-    if (!leases.tryAcquire(LEASE, ProjectionService.cleanupLease())) {
-      return;
-    }
-    try {
-      int purged = projections.purgeExpired(Instant.now().minus(retentionDays, ChronoUnit.DAYS));
-      if (purged > 0) {
-        recorder.record(
-            AuditActor.system(),
-            AuditActions.PROJECTION_PURGE,
-            "service-projection",
-            null,
-            null,
-            "投影保留期清理",
-            Map.of("purged", purged),
-            "SUCCESS");
-      }
-    } finally {
-      leases.release(LEASE);
-    }
+    leases.run(
+        LEASE,
+        ProjectionService.cleanupLease(),
+        () -> {
+          int purged =
+              projections.purgeExpired(Instant.now().minus(retentionDays, ChronoUnit.DAYS));
+          if (purged > 0) {
+            recorder.record(
+                AuditActor.system(),
+                AuditActions.PROJECTION_PURGE,
+                "service-projection",
+                null,
+                null,
+                "投影保留期清理",
+                Map.of("purged", purged),
+                "SUCCESS");
+          }
+        });
   }
 }

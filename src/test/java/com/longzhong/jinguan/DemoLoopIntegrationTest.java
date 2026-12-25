@@ -169,7 +169,7 @@ class DemoLoopIntegrationTest extends RefreshTestSupport {
             .content(
                 """
                 {"currency":"CNY","inputCredits":1000000,"cachedInputCredits":500000,
-                 "outputCredits":2000000,"timezone":"Asia/Shanghai",
+                 "outputCredits":2000000,"timezone":"Asia/Shanghai","reason":"集成测试价目录入",
                  "timeWindows":[{"window":"peak","multiplier":"1.5"}]}\
                 """));
     // 管理视图字段、价格格式和倍率精度符合契约。

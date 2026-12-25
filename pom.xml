@@ -447,6 +447,8 @@
             <artifactId>spring-boot-maven-plugin</artifactId>
             <configuration>
               <useTestClasspath>true</useTestClasspath>
+              <!-- 默认 JMX 端口 9001 易与本机其它进程冲突(如 OrbStack),改用高位端口。 -->
+              <jmxPort>19001</jmxPort>
               <jvmArguments>
                 -Dspring.datasource.url=jdbc:h2:mem:jinguan-openapi;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
                 -Dspring.datasource.username=sa

@@ -1,4 +1,4 @@
-package com.longzhong.jinguan.alerts;
+package com.longzhong.jinguan.ratelimit;
 
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;

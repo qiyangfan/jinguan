@@ -70,7 +70,9 @@ class UsageSettlementTestSupport {
   }
 
   long remainingCandidates(String subject) {
-    return usageRecords.findCandidateRows(subject, 1000).size();
+    return usageRecords
+        .findCandidateRows(subject, 1000, UsageRecordService.RECOVERY_CANDIDATE_STATES)
+        .size();
   }
 
   double ingestRowCount(String outcome) {
@@ -81,7 +83,8 @@ class UsageSettlementTestSupport {
   @AfterEach
   void drainCandidates() {
     for (int i = 0; i < 20; i++) {
-      var pending = usageRecords.findCandidateUsers(100);
+      var pending =
+          usageRecords.findCandidateUsers(100, UsageRecordService.RECOVERY_CANDIDATE_STATES);
       if (pending.isEmpty()) {
         return;
       }

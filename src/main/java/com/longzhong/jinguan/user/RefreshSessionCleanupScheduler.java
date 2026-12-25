@@ -1,5 +1,7 @@
 package com.longzhong.jinguan.user;
 
+import com.longzhong.jinguan.lease.LeaseService;
+import java.time.Duration;
 import java.time.Instant;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -9,10 +11,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 class RefreshSessionCleanupScheduler {
 
-  private final RefreshSessionRepository sessions;
+  private static final String LEASE = "refresh-session-cleanup";
 
-  RefreshSessionCleanupScheduler(RefreshSessionRepository sessions) {
+  private final RefreshSessionRepository sessions;
+  private final LeaseService leases;
+
+  RefreshSessionCleanupScheduler(RefreshSessionRepository sessions, LeaseService leases) {
     this.sessions = sessions;
+    this.leases = leases;
   }
 
   @Scheduled(
@@ -21,6 +27,6 @@ class RefreshSessionCleanupScheduler {
       timeUnit = java.util.concurrent.TimeUnit.SECONDS)
   @Transactional
   public void purgeExpiredSessions() {
-    sessions.deleteExpired(Instant.now());
+    leases.run(LEASE, Duration.ofMinutes(5), () -> sessions.deleteExpired(Instant.now()));
   }
 }

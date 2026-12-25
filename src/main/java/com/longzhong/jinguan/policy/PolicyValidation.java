@@ -1,16 +1,16 @@
 package com.longzhong.jinguan.policy;
 
+import com.longzhong.jinguan.common.ChangeReason;
+import com.longzhong.jinguan.common.DomainKeys;
 import com.longzhong.jinguan.serviceidentity.ServiceAuthService;
 import java.util.Locale;
 import java.util.Set;
-import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 /** 策略包输入校验:包键/作用域/规则集引用/service_id 目录一致性。 */
 @Component
 class PolicyValidation {
 
-  static final Pattern KEY = Pattern.compile("[a-z0-9][a-z0-9_-]{1,62}");
   private static final Set<String> SCOPES = Set.of("GLOBAL", "TENANT");
   private static final int MAX_RULESET_VERSION = 64;
 
@@ -21,16 +21,11 @@ class PolicyValidation {
   }
 
   void requireReason(String reason) {
-    if (reason == null || reason.isBlank() || reason.length() > 512) {
-      throw new IllegalArgumentException("变更原因必填且不超过 512 字符");
-    }
+    ChangeReason.require(reason);
   }
 
   String requirePackageKey(String packageKey) {
-    if (packageKey == null || !KEY.matcher(packageKey).matches()) {
-      throw new IllegalArgumentException("package_key 需匹配 [a-z0-9][a-z0-9_-]{1,62}");
-    }
-    return packageKey;
+    return DomainKeys.requireStrict(packageKey, "package_key");
   }
 
   String requireKnownService(String serviceId) {

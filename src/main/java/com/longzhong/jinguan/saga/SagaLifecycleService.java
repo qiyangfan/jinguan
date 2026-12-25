@@ -3,6 +3,7 @@ package com.longzhong.jinguan.saga;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.common.ChangeReason;
 import com.longzhong.jinguan.common.ConflictException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -29,9 +30,7 @@ public class SagaLifecycleService {
 
   /** 人工关闭 blocked/failed 流程,保留到保留期后清理。 */
   public SagaViews.SagaView close(String id, String reason, String actor) {
-    if (reason == null || reason.isBlank() || reason.length() > 512) {
-      throw new IllegalArgumentException("变更原因必填且不超过 512 字符");
-    }
+    ChangeReason.require(reason);
     tx.updateSaga(
         id,
         saga -> {

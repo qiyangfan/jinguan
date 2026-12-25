@@ -2,10 +2,16 @@ package com.longzhong.jinguan.pricing;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.longzhong.jinguan.audit.AuditActions;
+import com.longzhong.jinguan.audit.AuditActor;
+import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.common.ChangeReason;
 import com.longzhong.jinguan.common.NotFoundException;
+import com.longzhong.jinguan.controlversion.ControlVersionService;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,12 +23,22 @@ import tools.jackson.databind.ObjectMapper;
 public class PricingService {
 
   private static final Pattern MULTIPLIER = Pattern.compile("^\\d+(\\.\\d{1,4})?$");
+  private static final String TARGET = "pricing-entry";
 
-  private final ObjectMapper mapper = new ObjectMapper();
   private final PricingEntryRepository entries;
+  private final ControlVersionService versions;
+  private final AuditRecorder recorder;
+  private final ObjectMapper mapper;
 
-  public PricingService(PricingEntryRepository entries) {
+  public PricingService(
+      PricingEntryRepository entries,
+      ControlVersionService versions,
+      AuditRecorder recorder,
+      ObjectMapper mapper) {
     this.entries = entries;
+    this.versions = versions;
+    this.recorder = recorder;
+    this.mapper = mapper;
   }
 
   /** 分时段倍率窗口。 */
@@ -41,20 +57,24 @@ public class PricingService {
       @JsonProperty("time_windows") List<TimeWindow> timeWindows,
       @JsonProperty("updated_at") Instant updatedAt) {}
 
-  /** 价目新增/替换命令；金额以 credit 整数表示。 */
+  /** 价目新增/替换命令；reason 为审计必填变更原因。 */
   public record UpsertCommand(
       String currency,
       long inputCredits,
       long cachedInputCredits,
       long outputCredits,
       String timezone,
-      List<TimeWindow> timeWindows) {}
+      List<TimeWindow> timeWindows,
+      String reason,
+      String actorSubject,
+      String actorRole) {}
 
   /** 与 muniu 管理视图对齐的价目形态。 */
   public record PricingEnvelope(List<PricingView> pricing) {}
 
   @Transactional
   public void upsert(String alias, UpsertCommand cmd) {
+    String reason = ChangeReason.require(cmd.reason());
     validateMultiplier(cmd.timeWindows());
     String windowsJson = serialize(cmd.timeWindows());
     PricingEntryEntity.PricingDraft draft =
@@ -65,18 +85,43 @@ public class PricingService {
             cmd.outputCredits(),
             cmd.timezone(),
             windowsJson);
-    entries
-        .findById(alias)
-        .ifPresentOrElse(
-            e -> e.update(draft), () -> entries.save(PricingEntryEntity.create(alias, draft)));
+    String action;
+    if (entries.existsById(alias)) {
+      entries.findById(alias).orElseThrow().update(draft);
+      action = AuditActions.PRICING_UPDATE;
+    } else {
+      entries.save(PricingEntryEntity.create(alias, draft));
+      action = AuditActions.PRICING_CREATE;
+    }
+    long version = versions.bump();
+    recorder.record(
+        AuditActor.user(cmd.actorSubject(), cmd.actorRole()),
+        action,
+        TARGET,
+        alias,
+        null,
+        reason,
+        Map.of("alias", alias, "version", version),
+        "SUCCESS");
   }
 
   @Transactional
-  public void delete(String alias) {
+  public void delete(String alias, String reason, String actorSubject, String actorRole) {
+    String checkedReason = ChangeReason.require(reason);
     if (!entries.existsById(alias)) {
       throw new NotFoundException("价目不存在: " + alias);
     }
     entries.deleteById(alias);
+    long version = versions.bump();
+    recorder.record(
+        AuditActor.user(actorSubject, actorRole),
+        AuditActions.PRICING_DELETE,
+        TARGET,
+        alias,
+        null,
+        checkedReason,
+        Map.of("alias", alias, "version", version),
+        "SUCCESS");
   }
 
   @Transactional(readOnly = true)

@@ -31,16 +31,19 @@ public class ProjectionService {
   private final ServiceReadClient readClient;
   private final ServiceReadProperties properties;
   private final ObjectMapper mapper;
+  private final org.springframework.transaction.support.TransactionTemplate tx;
 
   public ProjectionService(
       ServiceProjectionRepository projections,
       ServiceReadClient readClient,
       ServiceReadProperties properties,
-      ObjectMapper mapper) {
+      ObjectMapper mapper,
+      org.springframework.transaction.PlatformTransactionManager transactionManager) {
     this.projections = projections;
     this.readClient = readClient;
     this.properties = properties;
     this.mapper = mapper;
+    this.tx = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
   }
 
   /** 投影视图:state ∈ FRESH/STALE/UNKNOWN;UNKNOWN 不携带数据。 */
@@ -55,13 +58,13 @@ public class ProjectionService {
       JsonNode sections) {}
 
   @SuppressWarnings("PMD.DoNotUseThreads") // 线程中断标志必须恢复,否则吞掉取消语义
-  @Transactional
   public ProjectionView get(String serviceId) {
     String baseUrl = properties.baseUrlOf(serviceId);
-    var cached = projections.findById(serviceId);
     if (baseUrl == null) {
       return unknown(serviceId, false);
     }
+    // 缓存读用小事务,尽快归还连接;拉取(HTTP)严格在事务外,避免网络等待占住连接池。
+    var cached = tx.execute(s -> projections.findById(serviceId));
     if (cached.isPresent()
         && cached
             .get()
@@ -73,16 +76,21 @@ public class ProjectionService {
     try {
       ServiceReadClient.RawProjection raw = readClient.fetch(serviceId, baseUrl);
       String sanitized = sanitize(raw.sectionsJson()).toString();
-      ServiceProjectionEntity entity =
-          cached
-              .map(existing -> {
-                existing.refresh(raw.etag(), raw.version(), raw.observedAt(), sanitized);
-                return existing;
-              })
-              .orElseGet(() ->
-                  ServiceProjectionEntity.of(
-                      serviceId, raw.etag(), raw.version(), raw.observedAt(), sanitized));
-      return viewOf(projections.save(entity), true);
+      ServiceProjectionEntity saved =
+          tx.execute(s -> {
+            ServiceProjectionEntity entity =
+                cached
+                    .map(existing -> {
+                      existing.refresh(raw.etag(), raw.version(), raw.observedAt(), sanitized);
+                      return existing;
+                    })
+                    .orElseGet(() ->
+                        ServiceProjectionEntity.of(
+                            serviceId, raw.etag(), raw.version(), raw.observedAt(), sanitized));
+            // 无事务上下文时脏检查不生效,统一显式保存。
+            return projections.save(entity);
+          });
+      return viewOf(saved, true);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       return staleOrUnknown(serviceId, cached);

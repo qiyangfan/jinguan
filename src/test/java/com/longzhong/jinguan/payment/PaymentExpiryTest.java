@@ -42,9 +42,9 @@ class PaymentExpiryTest {
   @Autowired PaymentExpiryScheduler scheduler;
 
   private static final String CURRENCY = "CNY";
-  private static final String STATUS_CREATED = "CREATED";
-  private static final String STATUS_EXPIRED = "EXPIRED";
-  private static final String STATUS_PAID = "PAID";
+  private static final String STATUS_CREATED = MockOrderStatus.CREATED;
+  private static final String STATUS_EXPIRED = MockOrderStatus.EXPIRED;
+  private static final String STATUS_PAID = MockOrderStatus.PAID;
 
   private String seedUser(String name) {
     return users.save(PrincipalEntity.jit(name, name)).getSubject();

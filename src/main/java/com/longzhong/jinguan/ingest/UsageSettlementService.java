@@ -1,5 +1,6 @@
 package com.longzhong.jinguan.ingest;
 
+import com.longzhong.jinguan.common.LedgerRefs;
 import com.longzhong.jinguan.wallet.WalletService;
 import org.springframework.stereotype.Service;
 
@@ -22,6 +23,6 @@ public class UsageSettlementService {
 
   /** 为同一用量事实生成稳定的账本幂等键。 */
   static String usageRefId(String usageId) {
-    return "usage:" + usageId;
+    return LedgerRefs.forUsage(usageId);
   }
 }

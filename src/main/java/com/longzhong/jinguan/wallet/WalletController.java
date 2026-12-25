@@ -1,10 +1,13 @@
 package com.longzhong.jinguan.wallet;
 
+import com.longzhong.jinguan.audit.AuditActions;
+import com.longzhong.jinguan.audit.AuditActor;
+import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.common.LedgerRefs;
 import com.longzhong.jinguan.security.JwtService;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -23,10 +26,14 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class WalletController {
 
-  private final WalletService wallet;
+  private static final String WALLET_TARGET = "ledger-entry";
 
-  public WalletController(WalletService wallet) {
+  private final WalletService wallet;
+  private final AuditRecorder recorder;
+
+  public WalletController(WalletService wallet, AuditRecorder recorder) {
     this.wallet = wallet;
+    this.recorder = recorder;
   }
 
   /** 入账请求体；refId 幂等键由调用方提供。 */
@@ -68,8 +75,7 @@ public class WalletController {
   public ResponseEntity<Map<String, Object>> credit(
       @RequestBody @Validated CreditRequest req,
       @AuthenticationPrincipal JwtService.LoginUser admin) {
-    String refId =
-        req.refId() == null || req.refId().isBlank() ? "manual-" + UUID.randomUUID() : req.refId();
+    String refId = LedgerRefs.forManualTopup(req.refId());
     LedgerEntryEntity entry =
         wallet
             .credit(
@@ -80,6 +86,15 @@ public class WalletController {
                 req.note(),
                 admin.subject())
             .entry();
+    recorder.record(
+        AuditActor.user(admin.subject(), admin.role()),
+        AuditActions.WALLET_CREDIT,
+        WALLET_TARGET,
+        refId,
+        null,
+        req.note(),
+        manualSummary(req.subject(), req.amountCredits(), entry),
+        "SUCCESS");
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(
             Map.of(
@@ -95,8 +110,7 @@ public class WalletController {
   public ResponseEntity<Map<String, Object>> debit(
       @RequestBody @Validated DebitRequest req,
       @AuthenticationPrincipal JwtService.LoginUser admin) {
-    String refId =
-        req.refId() == null || req.refId().isBlank() ? "adjust-" + UUID.randomUUID() : req.refId();
+    String refId = LedgerRefs.forManualAdjust(req.refId());
     LedgerEntryEntity entry =
         wallet
             .debit(
@@ -107,6 +121,15 @@ public class WalletController {
                 req.note(),
                 admin.subject())
             .entry();
+    recorder.record(
+        AuditActor.user(admin.subject(), admin.role()),
+        AuditActions.WALLET_DEBIT,
+        WALLET_TARGET,
+        refId,
+        null,
+        req.note(),
+        manualSummary(req.subject(), -req.amountCredits(), entry),
+        "SUCCESS");
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(
             Map.of(
@@ -114,5 +137,14 @@ public class WalletController {
                 entry.getRefId(),
                 "balanceCredits",
                 String.valueOf(wallet.balance(req.subject()))));
+  }
+
+  /** 手工操作的审计摘要:主体、金额与操作人。 */
+  private Map<String, Object> manualSummary(
+      String subject, long signedAmountCredits, LedgerEntryEntity entry) {
+    return Map.of(
+        "subject", subject,
+        "amountCredits", String.valueOf(signedAmountCredits),
+        "operator", String.valueOf(entry.getOperatorSubject()));
   }
 }

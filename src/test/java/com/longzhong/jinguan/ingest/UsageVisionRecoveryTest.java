@@ -33,7 +33,10 @@ class UsageVisionRecoveryTest extends UsageSettlementTestSupport {
     // 候选原生查询必须带回视觉 token,恢复后原行明细不变。
     assertEquals(
         7,
-        usageRecords.findCandidateRows(subject, 10).getFirst().getVisionTokens(),
+        usageRecords
+            .findCandidateRows(subject, 10, UsageRecordService.RECOVERY_CANDIDATE_STATES)
+            .getFirst()
+            .getVisionTokens(),
         "候选查询需包含 vision_tokens");
     assertEquals(1, scheduler.recoverOnce().settled(), "视觉 token 行正常补扣");
     assertEquals(

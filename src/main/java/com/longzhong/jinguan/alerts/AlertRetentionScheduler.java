@@ -28,16 +28,13 @@ public class AlertRetentionScheduler {
   }
 
   @Scheduled(
-      fixedDelayString = "${jinguan.alerts.retention-interval-seconds:86400}000",
-      initialDelayString = "${jinguan.alerts.retention-initial-delay-seconds:600}000")
+      fixedDelayString = "${jinguan.alerts.retention-interval-seconds:86400}",
+      initialDelayString = "${jinguan.alerts.retention-initial-delay-seconds:600}",
+      timeUnit = java.util.concurrent.TimeUnit.SECONDS)
   public void cleanup() {
-    if (!leases.tryAcquire(LEASE, Duration.ofMinutes(30))) {
-      return;
-    }
-    try {
-      retention.purgeTerminal(Instant.now().minus(retentionDays, ChronoUnit.DAYS));
-    } finally {
-      leases.release(LEASE);
-    }
+    leases.run(
+        LEASE,
+        Duration.ofMinutes(30),
+        () -> retention.purgeTerminal(Instant.now().minus(retentionDays, ChronoUnit.DAYS)));
   }
 }

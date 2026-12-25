@@ -27,10 +27,16 @@ export function adminList(): Promise<PricingView[]> {
   return unwrap(client.GET("/admin/pricing"));
 }
 
-export function upsert(alias: string, cmd: PricingUpsert): Promise<void> {
+export function upsert(
+  alias: string,
+  cmd: Omit<PricingUpsert, "reason"> & { reason: string },
+): Promise<void> {
   return unwrap(client.PUT("/admin/pricing/{alias}", { params: { path: { alias } }, body: cmd }));
 }
 
-export function remove(alias: string): Promise<void> {
-  return unwrap(client.DELETE("/admin/pricing/{alias}", { params: { path: { alias } } }));
+export function remove(alias: string, reason: string): Promise<void> {
+  return unwrap(client.DELETE("/admin/pricing/{alias}", {
+    params: { path: { alias } },
+    body: { reason },
+  }));
 }

@@ -31,6 +31,7 @@ public class SagaService {
   private final CommandQueryService commandQueries;
   private final SagaContextCodec codec;
   private final AuditRecorder recorder;
+  private final SagaBlueprints blueprints;
   private final int stepTimeoutSeconds;
 
   public SagaService(
@@ -42,6 +43,7 @@ public class SagaService {
       CommandQueryService commandQueries,
       SagaContextCodec codec,
       AuditRecorder recorder,
+      SagaBlueprints blueprints,
       @Value("${jinguan.sagas.step-timeout-seconds:600}") int stepTimeoutSeconds) {
     this.tx = tx;
     this.query = query;
@@ -51,6 +53,7 @@ public class SagaService {
     this.commandQueries = commandQueries;
     this.codec = codec;
     this.recorder = recorder;
+    this.blueprints = blueprints;
     this.stepTimeoutSeconds = stepTimeoutSeconds;
   }
 
@@ -63,59 +66,23 @@ public class SagaService {
       String reason,
       boolean confirmed,
       String actor) {
-    SagaValidation.StartParams validated =
-        SagaValidation.validate(type, idempotencyKey, params, reason, confirmed);
-    String key =
-        validated.idempotencyKey() == null
-            ? UUID.randomUUID().toString()
-            : validated.idempotencyKey();
+    SagaValidation.validateCommon(reason, confirmed);
+    SagaBlueprint blueprint = blueprints.require(type);
+    String normalizedKey = SagaValidation.normalizeIdempotencyKey(idempotencyKey);
+    String key = normalizedKey == null ? UUID.randomUUID().toString() : normalizedKey;
     var existing = tx.findByIdempotencyKey(key);
     if (existing.isPresent()) {
+      // 幂等重放直接返回已有流程,不重走参数校验:重放必须返回与首次一致的结果。
       return query.view(existing.get().getId());
     }
+    SagaValidation.StartParams validated = blueprint.validate(params);
     Map<String, Object> context = new LinkedHashMap<>();
     context.put(SagaStatus.CONTEXT_TENANT_KEY, validated.tenantKey());
     context.put(SagaStatus.CONTEXT_NAME, validated.name());
     context.put(SagaStatus.CONTEXT_PLAN_KEY, validated.planKey());
     ControlSagaEntity saga =
         ControlSagaEntity.start(validated.type(), key, codec.serialize(context), reason, actor);
-    List<SagaStepEntity> steps =
-        List.of(
-            SagaStepEntity.define(
-                saga.getId(),
-                1,
-                SagaStatus.STEP_CREATE_TENANT,
-                SagaStatus.STEP_ADMIN,
-                null,
-                null,
-                "{}"),
-            SagaStepEntity.define(
-                saga.getId(),
-                2,
-                SagaStatus.STEP_BIND_PLAN,
-                SagaStatus.STEP_ADMIN,
-                null,
-                null,
-                "{}"),
-            SagaStepEntity.define(
-                saga.getId(),
-                3,
-                SagaStatus.STEP_TENANT_PROVISION,
-                SagaStatus.STEP_SERVICE,
-                SagaStatus.ACTION_TENANT_PROVISION,
-                1,
-                codec.serialize(Map.of(SagaStatus.PARAM_TENANT_KEY, validated.tenantKey()))),
-            SagaStepEntity.define(
-                saga.getId(),
-                4,
-                SagaStatus.STEP_PLAN_APPLY,
-                SagaStatus.STEP_SERVICE,
-                SagaStatus.ACTION_PLAN_APPLY,
-                1,
-                codec.serialize(
-                    Map.of(
-                        SagaStatus.PARAM_TENANT_KEY, validated.tenantKey(),
-                        SagaStatus.PARAM_PLAN_KEY, validated.planKey()))));
+    List<SagaStepEntity> steps = blueprint.steps(validated, saga.getId(), codec);
     try {
       tx.create(saga, steps);
     } catch (org.springframework.dao.DataIntegrityViolationException e) {

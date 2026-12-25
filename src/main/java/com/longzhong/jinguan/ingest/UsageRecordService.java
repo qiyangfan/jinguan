@@ -1,6 +1,7 @@
 package com.longzhong.jinguan.ingest;
 
 import com.longzhong.jinguan.common.IdempotencyConflictException;
+import com.longzhong.jinguan.common.LedgerRefs;
 import java.time.Instant;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -23,6 +24,14 @@ public class UsageRecordService {
 
   private final UsageRecordRepository records;
   private final TransactionTemplate tx;
+
+  /** 结算终态集合：终态不降级判断的唯一出处（问题9收敛）。 */
+  static final java.util.Set<String> SETTLED_STATES =
+      java.util.Set.of(OUTCOME_ACCEPTED, OUTCOME_REPLAYED);
+
+  /** 恢复候选状态集合：恢复调度扫描的唯一出处。 */
+  static final java.util.Set<String> RECOVERY_CANDIDATE_STATES =
+      java.util.Set.of(OUTCOME_PENDING, OUTCOME_SKIPPED_INSUFFICIENT);
 
   public UsageRecordService(
       UsageRecordRepository records,
@@ -47,7 +56,8 @@ public class UsageRecordService {
   /** 更新结算结果和尝试时间；不降低已结算终态，也不重复增加尝试次数。 */
   public void applySettlementOutcome(String usageId, String outcome) {
     Instant now = Instant.now();
-    tx.executeWithoutResult(s -> records.applySettlementOutcome(usageId, outcome, now));
+    tx.executeWithoutResult(
+        s -> records.applySettlementOutcome(usageId, outcome, now, SETTLED_STATES));
   }
 
   /** 记录一次恢复尝试，不改变结算结果。 */
@@ -71,11 +81,11 @@ public class UsageRecordService {
     }
     if (!existing.billingFactsEqual(row)) {
       // 相同 ID 的计费事实不一致时拒绝写账，不覆盖原记录。
-      throw new IdempotencyConflictException("usage:" + row.ID());
+      throw new IdempotencyConflictException(LedgerRefs.forUsage(row.ID()));
     }
     String pinned = existing.getSubject() != null ? existing.getSubject() : boundUser;
     records.bumpAttemptAndTransition(
-        row.ID(), initialOutcome(pinned, billable), pinned, Instant.now());
+        row.ID(), initialOutcome(pinned, billable), pinned, Instant.now(), SETTLED_STATES);
     return pinned;
   }
 

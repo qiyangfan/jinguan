@@ -45,24 +45,23 @@ public class AlertDeliveryScheduler {
 
   /** 按租约批量投递待处理告警，并遵守任务线程的中断信号。 */
   @Scheduled(
-      fixedDelayString = "${jinguan.alerts.delivery-interval-seconds:30}000",
-      initialDelayString = "${jinguan.alerts.delivery-initial-delay-seconds:15}000")
+      fixedDelayString = "${jinguan.alerts.delivery-interval-seconds:30}",
+      initialDelayString = "${jinguan.alerts.delivery-initial-delay-seconds:15}",
+      timeUnit = java.util.concurrent.TimeUnit.SECONDS)
   public void deliverPending() {
-    if (!leases.tryAcquire(LEASE, Duration.ofMinutes(10))) {
-      return;
-    }
-    try {
-      List<AlertEventEntity> pending =
-          repository.findByStatusOrderByCreatedAtAsc(PENDING, Limit.of(50));
-      for (AlertEventEntity event : pending) {
-        deliverOne(event.getId());
-        if (Thread.currentThread().isInterrupted()) {
-          break;
-        }
-      }
-    } finally {
-      leases.release(LEASE);
-    }
+    leases.run(
+        LEASE,
+        Duration.ofMinutes(10),
+        () -> {
+          List<AlertEventEntity> pending =
+              repository.findByStatusOrderByCreatedAtAsc(PENDING, Limit.of(50));
+          for (AlertEventEntity event : pending) {
+            deliverOne(event.getId());
+            if (Thread.currentThread().isInterrupted()) {
+              break;
+            }
+          }
+        });
   }
 
   /** 单条投递:网络调用在事务外,状态更新各自独立提交。 */

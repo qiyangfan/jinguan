@@ -30,37 +30,33 @@ public class CommandMaintenanceScheduler {
   }
 
   @Scheduled(
-      fixedDelayString = "${jinguan.commands.sweep-interval-seconds:30}000",
-      initialDelayString = "${jinguan.commands.sweep-initial-delay-seconds:30}000")
+      fixedDelayString = "${jinguan.commands.sweep-interval-seconds:30}",
+      initialDelayString = "${jinguan.commands.sweep-initial-delay-seconds:30}",
+      timeUnit = java.util.concurrent.TimeUnit.SECONDS)
   public void sweepTimeouts() {
-    if (!leases.tryAcquire(TIMEOUT_LEASE, Duration.ofMinutes(5))) {
-      return;
-    }
-    try {
-      Map<String, Integer> result = maintenance.sweepTimeouts();
-      if (result.get("retried") > 0 || result.get("deadLettered") > 0) {
-        org.slf4j.LoggerFactory.getLogger(CommandMaintenanceScheduler.class)
-            .info(
-                "命令超时扫描 retried={} deadLettered={}",
-                result.get("retried"),
-                result.get("deadLettered"));
-      }
-    } finally {
-      leases.release(TIMEOUT_LEASE);
-    }
+    leases.run(
+        TIMEOUT_LEASE,
+        Duration.ofMinutes(5),
+        () -> {
+          Map<String, Integer> result = maintenance.sweepTimeouts();
+          if (result.get("retried") > 0 || result.get("deadLettered") > 0) {
+            org.slf4j.LoggerFactory.getLogger(CommandMaintenanceScheduler.class)
+                .info(
+                    "命令超时扫描 retried={} deadLettered={}",
+                    result.get("retried"),
+                    result.get("deadLettered"));
+          }
+        });
   }
 
   @Scheduled(
-      fixedDelayString = "${jinguan.commands.cleanup-interval-seconds:3600}000",
-      initialDelayString = "${jinguan.commands.cleanup-initial-delay-seconds:300}000")
+      fixedDelayString = "${jinguan.commands.cleanup-interval-seconds:3600}",
+      initialDelayString = "${jinguan.commands.cleanup-initial-delay-seconds:300}",
+      timeUnit = java.util.concurrent.TimeUnit.SECONDS)
   public void purgeFinished() {
-    if (!leases.tryAcquire(RETENTION_LEASE, Duration.ofMinutes(30))) {
-      return;
-    }
-    try {
-      maintenance.purgeFinished(Instant.now().minus(retentionDays, ChronoUnit.DAYS));
-    } finally {
-      leases.release(RETENTION_LEASE);
-    }
+    leases.run(
+        RETENTION_LEASE,
+        Duration.ofMinutes(30),
+        () -> maintenance.purgeFinished(Instant.now().minus(retentionDays, ChronoUnit.DAYS)));
   }
 }

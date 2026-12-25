@@ -19,7 +19,6 @@ public class PaymentService {
 
   private static final String KEY_ORDER_ID = "orderId";
   private static final String ORDER_NOT_FOUND = "订单不存在: ";
-  private static final String STATUS_EXPIRED = "EXPIRED";
 
   private final Map<String, PaymentProvider> providers;
   private final MockOrderRepository mockOrders;
@@ -83,7 +82,7 @@ public class PaymentService {
         mockOrders
             .findById(orderId)
             .orElseThrow(() -> new NotFoundException(ORDER_NOT_FOUND + orderId));
-    if (order.isExpired(Instant.now()) || STATUS_EXPIRED.equals(order.getStatus())) {
+    if (order.isExpired(Instant.now()) || MockOrderStatus.EXPIRED.equals(order.getStatus())) {
       throw new OrderExpiredException(orderId);
     }
     Instant paidAt = Instant.now();
@@ -95,7 +94,7 @@ public class PaymentService {
               .findById(orderId)
               .map(MockOrderEntity::getStatus)
               .orElseThrow(() -> new NotFoundException(ORDER_NOT_FOUND + orderId));
-      if (STATUS_EXPIRED.equals(status)) {
+      if (MockOrderStatus.EXPIRED.equals(status)) {
         throw new OrderExpiredException(orderId);
       }
       return Map.of(KEY_ORDER_ID, orderId, "status", status, "replayed", true);
@@ -105,7 +104,7 @@ public class PaymentService {
     events.publishEvent(
         new PaymentPaidEvent(
             orderId, order.getSubject(), order.getAmountCredits(), order.getCurrency(), paidAt));
-    return Map.of(KEY_ORDER_ID, orderId, "status", "PAID", "replayed", false);
+    return Map.of(KEY_ORDER_ID, orderId, "status", MockOrderStatus.PAID, "replayed", false);
   }
 
   /** 查询本人订单；非本人订单返回 404。 */

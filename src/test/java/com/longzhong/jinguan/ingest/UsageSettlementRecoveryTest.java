@@ -166,7 +166,7 @@ class UsageSettlementRecoveryTest extends UsageSettlementTestSupport {
             row("rec-o2a", "mk-o2", 10), neverTried, UsageRecordService.OUTCOME_PENDING));
     bindings.save(new ApiKeyBindingEntity("mk-o2", neverTried));
 
-    var order = usageRecords.findCandidateUsers(10);
+    var order = usageRecords.findCandidateUsers(10, UsageRecordService.RECOVERY_CANDIDATE_STATES);
 
     Assertions.assertTrue(order.size() >= 2, "两名候选用户均在列");
     Assertions.assertTrue(

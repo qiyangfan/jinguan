@@ -1,10 +1,12 @@
 package com.longzhong.jinguan.pricing;
 
+import com.longzhong.jinguan.security.JwtService;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import java.util.List;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,7 +35,11 @@ public class PricingAdminController {
       @PositiveOrZero long cachedInputCredits,
       @PositiveOrZero long outputCredits,
       String timezone,
-      List<TimeWindowReq> timeWindows) {}
+      List<TimeWindowReq> timeWindows,
+      @NotBlank String reason) {}
+
+  /** 带原因的删除请求。 */
+  public record DeleteReq(@NotBlank String reason) {}
 
   private final PricingService pricing;
 
@@ -47,7 +53,10 @@ public class PricingAdminController {
   }
 
   @PutMapping("/{alias}")
-  public void upsert(@PathVariable String alias, @RequestBody @Validated UpsertReq req) {
+  public void upsert(
+      @PathVariable String alias,
+      @RequestBody @Validated UpsertReq req,
+      @AuthenticationPrincipal JwtService.LoginUser actor) {
     List<PricingService.TimeWindow> windows =
         req.timeWindows() == null
             ? List.of()
@@ -62,11 +71,17 @@ public class PricingAdminController {
             req.cachedInputCredits(),
             req.outputCredits(),
             req.timezone(),
-            windows));
+            windows,
+            req.reason(),
+            actor.subject(),
+            actor.role()));
   }
 
   @DeleteMapping("/{alias}")
-  public void delete(@PathVariable String alias) {
-    pricing.delete(alias);
+  public void delete(
+      @PathVariable String alias,
+      @RequestBody @Validated DeleteReq req,
+      @AuthenticationPrincipal JwtService.LoginUser actor) {
+    pricing.delete(alias, req.reason(), actor.subject(), actor.role());
   }
 }

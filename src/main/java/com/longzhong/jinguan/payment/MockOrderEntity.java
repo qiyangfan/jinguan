@@ -47,7 +47,7 @@ public class MockOrderEntity {
     o.subject = subject;
     o.amountCredits = amountCredits;
     o.currency = currency;
-    o.status = "CREATED";
+    o.status = MockOrderStatus.CREATED;
     o.createdAt = Instant.now();
     o.expiresAt = expiresAt;
     return o;
@@ -55,11 +55,11 @@ public class MockOrderEntity {
 
   /** 过期判定:仅 CREATED 形态可过期(PAID/EXPIRED 为终态)。 */
   public boolean isExpired(Instant now) {
-    return "CREATED".equals(status) && expiresAt != null && now.isAfter(expiresAt);
+    return MockOrderStatus.CREATED.equals(status) && expiresAt != null && now.isAfter(expiresAt);
   }
 
   public boolean isPaid() {
-    return "PAID".equals(status);
+    return MockOrderStatus.PAID.equals(status);
   }
 
   public String getOrderId() {

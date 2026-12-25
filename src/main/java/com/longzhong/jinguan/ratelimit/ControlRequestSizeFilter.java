@@ -1,4 +1,4 @@
-package com.longzhong.jinguan.alerts;
+package com.longzhong.jinguan.ratelimit;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -34,7 +34,7 @@ public class ControlRequestSizeFilter extends OncePerRequestFilter {
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
-    if (applies(request) && request.getContentLengthLong() > maxBytes) {
+    if (ControlPaths.applies(request) && request.getContentLengthLong() > maxBytes) {
       response.setStatus(HttpStatus.PAYLOAD_TOO_LARGE.value());
       response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
       mapper.writeValue(
@@ -43,12 +43,5 @@ public class ControlRequestSizeFilter extends OncePerRequestFilter {
       return;
     }
     chain.doFilter(request, response);
-  }
-
-  private static boolean applies(HttpServletRequest request) {
-    String path = request.getRequestURI();
-    return path.startsWith("/control/")
-        || path.startsWith("/ingest/")
-        || path.startsWith("/admin/");
   }
 }

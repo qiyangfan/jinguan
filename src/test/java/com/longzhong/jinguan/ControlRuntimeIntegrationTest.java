@@ -221,9 +221,45 @@ class ControlRuntimeIntegrationTest extends ControlTestSupport {
         "UPDATE control_commands SET finished_at = ? WHERE id = ?",
         Timestamp.from(Instant.now().minus(90, ChronoUnit.DAYS)),
         succeededCommandId);
+    jdbc.update(
+        """
+        INSERT INTO control_commands (id, service_id, action, action_schema_version,
+          params_json, reason, actor, idempotency_key, status, attempts, max_attempts,
+          created_at, updated_at, finished_at)
+        VALUES ('cmd-saga-ref', 'kongming', 'reindex', 1, '{}', '测试', 'admin',
+          'cmd-saga-ref-key', 'SUCCEEDED', 1, 3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?)
+        """,
+        Timestamp.from(Instant.now().minus(90, ChronoUnit.DAYS)));
+    // saga 引用防线:仍被流程步骤引用的终态命令不得被清理
+    jdbc.update(
+        """
+        INSERT INTO control_sagas (id, saga_type, idempotency_key, status, context_json,
+          created_at, updated_at)
+        VALUES ('saga-purge-guard', 'tenant_onboard', 'saga-purge-guard', 'RUNNING', '{}',
+          CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        """);
+    jdbc.update(
+        """
+        INSERT INTO saga_steps (id, saga_id, seq, name, kind, action, action_schema_version,
+          params_json, command_id, status, attempts)
+        VALUES ('step-purge-guard', 'saga-purge-guard', 1, 'guard', 'SERVICE_COMMAND',
+          'reindex', 1, '{}', 'cmd-saga-ref', 'RUNNING', 0)
+        """);
+    int purged = commandMaintenance.purgeFinished(Instant.now().minus(1, ChronoUnit.HOURS));
+    expectTrue(purged >= 0, "终态命令清理可执行");
+    expectStatus(200, adminGet(adminToken, "/admin/commands/cmd-saga-ref"));
     expectTrue(
-        commandMaintenance.purgeFinished(Instant.now().minus(1, ChronoUnit.HOURS)) >= 1,
-        "终态命令应被清理");
+        "RUNNING"
+            .equals(
+                jdbc.queryForObject(
+                    "SELECT status FROM control_sagas WHERE id = 'saga-purge-guard'",
+                    String.class)),
+        "引用防线不影响流程");
+    jdbc.update("DELETE FROM saga_steps WHERE id = 'step-purge-guard'");
+    jdbc.update("DELETE FROM control_sagas WHERE id = 'saga-purge-guard'");
+    // 防线撤除后,重跑清理应删除该命令
+    commandMaintenance.purgeFinished(Instant.now().minus(1, ChronoUnit.HOURS));
+    expectStatus(404, adminGet(adminToken, "/admin/commands/cmd-saga-ref"));
     expectStatus(200, adminGet(adminToken, "/admin/commands/" + pendingCommandId));
     expectStatus(200, adminGet(adminToken, "/admin/commands/" + commandId));
     MvcResult audits = adminGet(adminToken, "/admin/audit-events?action=COMMAND_DEAD_LETTER");

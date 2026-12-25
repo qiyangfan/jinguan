@@ -135,10 +135,8 @@ public class ControlCommandEntity {
   }
 
   private static String truncate(String value) {
-    if (value == null) {
-      return "执行失败";
-    }
-    return value.substring(0, Math.min(value.length(), 1000));
+    // null 时落「执行失败」占位,截断上限 1000 统一走 DomainKeys。
+    return value == null ? "执行失败" : com.longzhong.jinguan.common.DomainKeys.truncate(value, 1000);
   }
 
   public String getId() {

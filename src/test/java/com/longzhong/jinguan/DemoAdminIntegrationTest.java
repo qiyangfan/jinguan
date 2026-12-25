@@ -210,6 +210,18 @@ class DemoAdminIntegrationTest extends RefreshTestSupport {
             .andExpect(status().isForbidden())
             .andReturn();
     Assertions.assertEquals(403, forbidden.getResponse().getStatus(), "普通用户调账应 403");
+    // 调账/入账写入控制面审计,可按动作检索。
+    MvcResult auditDebit =
+        mvc.perform(
+                get("/admin/audit-events?action=WALLET_DEBIT")
+                    .header(AUTHORIZATION, BEARER + adminToken))
+            .andExpect(status().isOk())
+            .andReturn();
+    Assertions.assertTrue(
+        JsonPath.<java.util.List<String>>read(
+                auditDebit.getResponse().getContentAsString(), "$..targetId")
+            .contains("adjust-1"),
+        "调账必须落控制面审计且以 refId 为目标");
   }
 
   @Test
@@ -234,7 +246,11 @@ class DemoAdminIntegrationTest extends RefreshTestSupport {
         .andExpect(status().is4xxClientError());
     Assertions.assertEquals(
         "USER", principals.findById("sub-order-b").orElseThrow().getRole(), "本地不得再授予角色");
-    mvc.perform(post("/admin/users/sub-order-b/disable").header(AUTHORIZATION, BEARER + adminToken))
+    mvc.perform(
+            post("/admin/users/sub-order-b/disable")
+                .header(AUTHORIZATION, BEARER + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"测试禁用\"}"))
         .andExpect(status().isNoContent());
     Assertions.assertTrue(principals.findById("sub-order-b").orElseThrow().isDisabled(), "禁用必须落库");
   }

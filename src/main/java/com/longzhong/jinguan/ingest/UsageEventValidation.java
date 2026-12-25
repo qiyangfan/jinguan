@@ -1,16 +1,15 @@
 package com.longzhong.jinguan.ingest;
 
+import com.longzhong.jinguan.common.DomainKeys;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Set;
-import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 /** 多来源用量事件校验:维度长度、模型可选、时间不超前;LLM 事件仅作非计费观测。 */
 @Component
 class UsageEventValidation {
 
-  static final Pattern METRIC = Pattern.compile("[a-z][a-z0-9_.-]{1,63}");
   private static final Set<String> KINDS = Set.of("PRODUCT", "LLM");
 
   UsageEventDraft normalize(UsageEventService.EventInput input) {
@@ -19,9 +18,7 @@ class UsageEventValidation {
     }
     final String eventId = requireText(input.eventId(), "eventId", 128);
     String metric = requireText(input.metric(), "metric", 64);
-    if (!METRIC.matcher(metric).matches()) {
-      throw new IllegalArgumentException("metric 需匹配 [a-z][a-z0-9_.-]{1,63}");
-    }
+    DomainKeys.requireLoose(metric, "metric");
     String unit = requireText(input.unit(), "unit", 32);
     String kind = normalizeKind(input.kind());
     if (input.quantity() < 0) {

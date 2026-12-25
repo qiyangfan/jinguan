@@ -1,8 +1,8 @@
 package com.longzhong.jinguan;
 
-import com.longzhong.jinguan.alerts.ControlRateLimitFilter;
 import com.longzhong.jinguan.common.ControlExceptionHandler;
 import com.longzhong.jinguan.common.UpstreamTimeoutException;
+import com.longzhong.jinguan.ratelimit.ControlRateLimitFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import java.io.IOException;

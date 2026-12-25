@@ -12,6 +12,8 @@ import org.springframework.data.repository.query.Param;
 /** 演示支付订单持久化端口。 */
 public interface MockOrderRepository extends JpaRepository<MockOrderEntity, String> {
 
+  // JPQL 内 'CREATED'/'PAID'/'EXPIRED' 字面量取值以 MockOrderStatus 为唯一出处。
+
   /** 分页查询已过期且仍为 CREATED 的订单，按订单号升序。 */
   @Query(
       "SELECT o FROM MockOrderEntity o WHERE o.status = :status AND o.expiresAt < :before"

@@ -1,12 +1,12 @@
 package com.longzhong.jinguan.security;
 
+import com.longzhong.jinguan.common.ClientIps;
+import com.longzhong.jinguan.common.FixedWindowRateLimiter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.time.Duration;
-import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -19,7 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class AuthRateLimitFilter extends OncePerRequestFilter {
 
-  private final com.github.benmanes.caffeine.cache.Cache<String, AtomicLong> counters;
+  private final FixedWindowRateLimiter counters;
   private final ObjectMapper mapper;
   private final int oidcPerMinute;
   private final boolean trustedProxy;
@@ -32,12 +32,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     this.mapper = mapper;
     this.oidcPerMinute = oidcPerMinute;
     this.trustedProxy = trustedProxy;
-    // 窗口从首次请求起算，固定容量限制内存占用。
-    this.counters =
-        com.github.benmanes.caffeine.cache.Caffeine.newBuilder()
-            .expireAfterWrite(Duration.ofSeconds(60))
-            .maximumSize(100_000)
-            .build();
+    this.counters = new FixedWindowRateLimiter(100_000);
   }
 
   @Override
@@ -49,9 +44,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
       chain.doFilter(request, response);
       return;
     }
-    String bucket = clientIp(request) + ":" + request.getRequestURI();
-    AtomicLong counter = counters.get(bucket, k -> new AtomicLong());
-    if (counter.incrementAndGet() > limit) {
+    String bucket = ClientIps.resolve(request, trustedProxy) + ":" + request.getRequestURI();
+    if (counters.increment(bucket) > limit) {
       response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
       response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
       mapper.writeValue(
@@ -67,15 +61,5 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
       case "/auth/oidc/start", "/auth/oidc/callback", "/auth/break-glass" -> oidcPerMinute;
       default -> -1;
     };
-  }
-
-  private String clientIp(HttpServletRequest request) {
-    if (trustedProxy) {
-      String forwarded = request.getHeader("X-Forwarded-For");
-      if (forwarded != null && !forwarded.isBlank()) {
-        return forwarded.split(",")[0].trim();
-      }
-    }
-    return request.getRemoteAddr();
   }
 }

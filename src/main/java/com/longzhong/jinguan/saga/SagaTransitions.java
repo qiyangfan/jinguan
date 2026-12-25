@@ -5,6 +5,7 @@ import com.longzhong.jinguan.alerts.AlertTypes;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.command.CommandStatus;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,7 +15,7 @@ import org.springframework.stereotype.Component;
 @Component
 class SagaTransitions {
 
-  static final String COMPLETED = "SUCCEEDED";
+  static final String COMPLETED = CommandStatus.SUCCEEDED;
   static final String SUBMITTED = "SUBMITTED";
   static final String COMPENSATED = "COMPENSATED";
 

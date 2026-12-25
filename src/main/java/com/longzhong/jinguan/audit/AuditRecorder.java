@@ -78,7 +78,8 @@ public class AuditRecorder {
   }
 
   private static String truncate(String value, int max) {
+    // 先去首尾空白再截断;截断逻辑统一走 DomainKeys。
     String trimmed = value.trim();
-    return trimmed.length() <= max ? trimmed : trimmed.substring(0, max);
+    return com.longzhong.jinguan.common.DomainKeys.truncate(trimmed, max);
   }
 }

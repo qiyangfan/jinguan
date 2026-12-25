@@ -15,14 +15,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class CommandMaintenanceService {
 
   private final ControlCommandRepository commands;
+  private final org.springframework.beans.factory.ObjectProvider<SagaCommandReferences> sagaRefs;
   private final AuditRecorder recorder;
   private final int claimTimeoutSeconds;
 
   public CommandMaintenanceService(
       ControlCommandRepository commands,
+      org.springframework.beans.factory.ObjectProvider<SagaCommandReferences> sagaRefs,
       AuditRecorder recorder,
       @Value("${jinguan.commands.claim-timeout-seconds:300}") int claimTimeoutSeconds) {
     this.commands = commands;
+    this.sagaRefs = sagaRefs;
     this.recorder = recorder;
     this.claimTimeoutSeconds = claimTimeoutSeconds;
   }
@@ -58,7 +61,7 @@ public class CommandMaintenanceService {
     return Map.of("retried", retried, "deadLettered", deadLettered);
   }
 
-  /** 只清理终态命令;未 ack/pending 永不删除。 */
+  /** 只清理终态命令;未 ack/pending 永不删除;仍被流程步骤引用的命令保留,防僵尸流程。 */
   @Transactional
   public int purgeFinished(Instant cutoff) {
     List<ControlCommandEntity> expired =
@@ -66,7 +69,22 @@ public class CommandMaintenanceService {
     if (expired.isEmpty()) {
       return 0;
     }
-    commands.deleteAll(expired);
+    List<ControlCommandEntity> deletable = new java.util.ArrayList<>(expired.size());
+    int retainedForSaga = 0;
+    for (ControlCommandEntity command : expired) {
+      if (sagaRefs.stream()
+          .findFirst()
+          .map(refs -> refs.isReferenced(command.getId()))
+          .orElse(false)) {
+        retainedForSaga++;
+      } else {
+        deletable.add(command);
+      }
+    }
+    if (deletable.isEmpty()) {
+      return 0;
+    }
+    commands.deleteAll(deletable);
     recorder.record(
         AuditActor.system(),
         AuditActions.COMMAND_PURGE,
@@ -74,8 +92,11 @@ public class CommandMaintenanceService {
         null,
         null,
         "终态命令保留期清理",
-        Map.of("purged", expired.size(), "cutoff", cutoff.toString()),
+        Map.of(
+            "purged", deletable.size(),
+            "retainedForSaga", retainedForSaga,
+            "cutoff", cutoff.toString()),
         "SUCCESS");
-    return expired.size();
+    return deletable.size();
   }
 }

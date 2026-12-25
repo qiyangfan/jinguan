@@ -29,30 +29,21 @@ public class UsageAggregationScheduler {
   }
 
   @Scheduled(
-      fixedDelayString = "${jinguan.usage.aggregate-interval-seconds:60}000",
-      initialDelayString = "${jinguan.usage.aggregate-initial-delay-seconds:60}000")
+      fixedDelayString = "${jinguan.usage.aggregate-interval-seconds:60}",
+      initialDelayString = "${jinguan.usage.aggregate-initial-delay-seconds:60}",
+      timeUnit = java.util.concurrent.TimeUnit.SECONDS)
   public void aggregate() {
-    if (!leases.tryAcquire(AGGREGATE_LEASE, Duration.ofMinutes(5))) {
-      return;
-    }
-    try {
-      usageEvents.aggregatePending();
-    } finally {
-      leases.release(AGGREGATE_LEASE);
-    }
+    leases.run(AGGREGATE_LEASE, Duration.ofMinutes(5), () -> usageEvents.aggregatePending());
   }
 
   @Scheduled(
-      fixedDelayString = "${jinguan.usage.cleanup-interval-seconds:3600}000",
-      initialDelayString = "${jinguan.usage.cleanup-initial-delay-seconds:300}000")
+      fixedDelayString = "${jinguan.usage.cleanup-interval-seconds:3600}",
+      initialDelayString = "${jinguan.usage.cleanup-initial-delay-seconds:300}",
+      timeUnit = java.util.concurrent.TimeUnit.SECONDS)
   public void purgeRaw() {
-    if (!leases.tryAcquire(RETENTION_LEASE, Duration.ofMinutes(30))) {
-      return;
-    }
-    try {
-      usageEvents.purgeAggregated(Instant.now().minus(retentionDays, ChronoUnit.DAYS));
-    } finally {
-      leases.release(RETENTION_LEASE);
-    }
+    leases.run(
+        RETENTION_LEASE,
+        Duration.ofMinutes(30),
+        () -> usageEvents.purgeAggregated(Instant.now().minus(retentionDays, ChronoUnit.DAYS)));
   }
 }

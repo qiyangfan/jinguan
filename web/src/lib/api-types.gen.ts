@@ -1214,6 +1214,7 @@ export interface components {
             outputCredits?: number;
             timezone?: string;
             timeWindows?: components["schemas"]["TimeWindowReq"][];
+            reason: string;
         };
         PlanUpdate: {
             name: string;
@@ -1370,6 +1371,9 @@ export interface components {
                 [key: string]: unknown;
             };
             runbook?: string;
+        };
+        PrincipalReasonRequest: {
+            reason: string;
         };
         CreateTenant: {
             tenantKey: string;
@@ -1636,6 +1640,9 @@ export interface components {
             ackedAt?: string;
             ackedBy?: string;
         };
+        DeleteReq: {
+            reason: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -1747,7 +1754,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteReq"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -2230,7 +2241,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrincipalReasonRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -2250,7 +2265,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrincipalReasonRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
