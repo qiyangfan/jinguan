@@ -69,6 +69,9 @@ public class PricingService {
       String actorSubject,
       String actorRole) {}
 
+  /** 价目删除命令；reason 为审计必填变更原因。 */
+  public record DeleteCommand(String reason, String actorSubject, String actorRole) {}
+
   /** 与 muniu 管理视图对齐的价目形态。 */
   public record PricingEnvelope(List<PricingView> pricing) {}
 
@@ -106,15 +109,15 @@ public class PricingService {
   }
 
   @Transactional
-  public void delete(String alias, String reason, String actorSubject, String actorRole) {
-    String checkedReason = ChangeReason.require(reason);
+  public void delete(String alias, DeleteCommand cmd) {
+    String checkedReason = ChangeReason.require(cmd.reason());
     if (!entries.existsById(alias)) {
       throw new NotFoundException("价目不存在: " + alias);
     }
     entries.deleteById(alias);
     long version = versions.bump();
     recorder.record(
-        AuditActor.user(actorSubject, actorRole),
+        AuditActor.user(cmd.actorSubject(), cmd.actorRole()),
         AuditActions.PRICING_DELETE,
         TARGET,
         alias,

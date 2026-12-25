@@ -82,6 +82,7 @@ public class PricingAdminController {
       @PathVariable String alias,
       @RequestBody @Validated DeleteReq req,
       @AuthenticationPrincipal JwtService.LoginUser actor) {
-    pricing.delete(alias, req.reason(), actor.subject(), actor.role());
+    pricing.delete(
+        alias, new PricingService.DeleteCommand(req.reason(), actor.subject(), actor.role()));
   }
 }

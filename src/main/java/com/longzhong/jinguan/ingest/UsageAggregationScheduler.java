@@ -33,7 +33,7 @@ public class UsageAggregationScheduler {
       initialDelayString = "${jinguan.usage.aggregate-initial-delay-seconds:60}",
       timeUnit = java.util.concurrent.TimeUnit.SECONDS)
   public void aggregate() {
-    leases.run(AGGREGATE_LEASE, Duration.ofMinutes(5), () -> usageEvents.aggregatePending());
+    leases.run(AGGREGATE_LEASE, Duration.ofMinutes(5), usageEvents::aggregatePending);
   }
 
   @Scheduled(
