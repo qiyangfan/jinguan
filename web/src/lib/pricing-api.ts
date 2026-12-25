@@ -35,8 +35,10 @@ export function upsert(
 }
 
 export function remove(alias: string, reason: string): Promise<void> {
-  return unwrap(client.DELETE("/admin/pricing/{alias}", {
-    params: { path: { alias } },
-    body: { reason },
-  }));
+  return unwrap(
+    client.DELETE("/admin/pricing/{alias}", {
+      params: { path: { alias } },
+      body: { reason },
+    }),
+  );
 }
