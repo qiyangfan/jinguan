@@ -91,7 +91,7 @@ public class AlertEventEntity {
     entity.observedAt = observedAt;
     entity.payloadJson = payloadJson;
     entity.runbook = runbook;
-    entity.status = "PENDING";
+    entity.status = AlertStatus.PENDING;
     entity.attempts = 0;
     entity.createdAt = Instant.now();
     entity.updatedAt = entity.createdAt;
@@ -99,7 +99,7 @@ public class AlertEventEntity {
   }
 
   void markDelivered() {
-    status = "DELIVERED";
+    status = AlertStatus.DELIVERED;
     deliveredAt = Instant.now();
     updatedAt = deliveredAt;
     attempts++;
@@ -109,12 +109,12 @@ public class AlertEventEntity {
   void markAttemptFailed(String error, int maxAttempts) {
     attempts++;
     lastError = error == null ? "投递失败" : error.substring(0, Math.min(error.length(), 1000));
-    status = attempts >= maxAttempts ? "FAILED" : "PENDING";
+    status = attempts >= maxAttempts ? AlertStatus.FAILED : AlertStatus.PENDING;
     updatedAt = Instant.now();
   }
 
   void ack(String actor) {
-    status = "ACKED";
+    status = AlertStatus.ACKED;
     ackedAt = Instant.now();
     ackedBy = actor;
     updatedAt = ackedAt;
@@ -123,7 +123,7 @@ public class AlertEventEntity {
   void failImmediately(String error) {
     attempts = Math.max(attempts, 1);
     lastError = error.substring(0, Math.min(error.length(), 1000));
-    status = "FAILED";
+    status = AlertStatus.FAILED;
     updatedAt = Instant.now();
   }
 

@@ -20,13 +20,6 @@ public record ControlSnapshot(
     sections = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(sections));
   }
 
-  /** 固定安全类清单(按服务投影);缺失即 fail-closed。 */
-  public static List<String> securitySectionsFor(String serviceId) {
-    return "muniu".equals(serviceId)
-        ? List.of("tenant_directory", "entitlements", "policy_packages", "key_revocations")
-        : List.of("tenant_directory", "entitlements", "policy_packages");
-  }
-
   /** 签名后的响应体;bodyJson 与签名逐字节一致。 */
   public record Signed(
       String bodyJson, String etag, String signature, String keyId, long version) {}

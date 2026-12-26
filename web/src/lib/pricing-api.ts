@@ -11,7 +11,11 @@ export interface TimeWindow {
   multiplier: string;
 }
 
-export interface PricingView {
+/**
+ * 价目行的收窄视图（手写、按页面所需字段全必填）。
+ * 与生成的 Schemas["PricingView"]（契约原形、全可选）同名异形，故改名 PricingRow 划清两者。
+ */
+export interface PricingRow {
   alias: string;
   source: string;
   currency: string;
@@ -23,7 +27,7 @@ export interface PricingView {
   updated_at: string;
 }
 
-export function adminList(): Promise<PricingView[]> {
+export function adminList(): Promise<PricingRow[]> {
   return unwrap(client.GET("/admin/pricing"));
 }
 

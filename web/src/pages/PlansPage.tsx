@@ -1,13 +1,13 @@
 /* 套餐/配额/权益与租户绑定：能力键来自服务注册，绑定变化写快照版本。 */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ControlList, Feedback } from "@/components/control/control-list";
 import { EntityCard } from "@/components/control/entity-card";
 import { FormSheet } from "@/components/control/form-sheet";
 import { ReasonActionDialog } from "@/components/control/reason-action-dialog";
-import { PLAN_STATUS } from "@/components/control/status-meta";
+import { ENABLE_DISABLE } from "@/components/control/status-meta";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { errorDetail } from "@/lib/api";
+import { useMutationFeedback } from "@/hooks/use-mutation-feedback";
 import {
   bindPlan,
   createPlan,
@@ -54,12 +54,14 @@ type Action =
   { kind: "delete"; plan: PlanView } | { kind: "unbind"; tenantId: string; tenantKey: string };
 
 export default function PlansPage() {
-  const queryClient = useQueryClient();
   const plans = useQuery({ queryKey: ["control", "plans"], queryFn: fetchPlans });
   const bindings = useQuery({ queryKey: ["control", "bindings"], queryFn: fetchBindings });
   const tenants = useQuery({ queryKey: ["control", "tenants"], queryFn: fetchTenants });
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const feedback = useMutationFeedback(
+    ["control", "plans"],
+    ["control", "bindings"],
+    ["control", "tenants"],
+  );
   const [editing, setEditing] = useState<PlanView | "new" | null>(null);
   const [bindOpen, setBindOpen] = useState(false);
   const [action, setAction] = useState<Action | null>(null);
@@ -71,22 +73,6 @@ export default function PlansPage() {
     reason: "",
   });
   const [bindDraft, setBindDraft] = useState({ tenantId: "", planKey: "", reason: "" });
-
-  const invalidate = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["control", "plans"] }),
-      queryClient.invalidateQueries({ queryKey: ["control", "bindings"] }),
-      queryClient.invalidateQueries({ queryKey: ["control", "tenants"] }),
-    ]);
-  const succeed = (message: string) => {
-    setError("");
-    setSuccess(message);
-    void invalidate();
-  };
-  const fail = (err: unknown) => {
-    setSuccess("");
-    setError(errorDetail(err));
-  };
 
   const openCreate = () => {
     setDraft({ planKey: "", name: "", quotas: "", keys: "", reason: "" });
@@ -120,9 +106,9 @@ export default function PlansPage() {
     },
     onSuccess: () => {
       setEditing(null);
-      succeed("套餐已保存");
+      feedback.succeed("套餐已保存");
     },
-    onError: fail,
+    onError: feedback.fail,
   });
 
   const bind = useMutation({
@@ -130,9 +116,9 @@ export default function PlansPage() {
     onSuccess: () => {
       setBindOpen(false);
       setBindDraft({ tenantId: "", planKey: "", reason: "" });
-      succeed("套餐已绑定");
+      feedback.succeed("套餐已绑定");
     },
-    onError: fail,
+    onError: feedback.fail,
   });
 
   const runAction = useMutation({
@@ -145,9 +131,9 @@ export default function PlansPage() {
     },
     onSuccess: () => {
       setAction(null);
-      succeed("变更已生效");
+      feedback.succeed("变更已生效");
     },
-    onError: fail,
+    onError: feedback.fail,
   });
 
   const planOptions = plans.data ?? [];
@@ -167,7 +153,7 @@ export default function PlansPage() {
           </div>
         }
       />
-      <Feedback error={error} success={success} />
+      <Feedback error={feedback.error} success={feedback.success} />
       <ControlList
         loading={plans.isLoading}
         error={plans.error}
@@ -185,7 +171,7 @@ export default function PlansPage() {
                 key={plan.id}
                 title={plan.name ?? plan.planKey}
                 subtitle={plan.planKey}
-                badge={<StatusBadge meta={PLAN_STATUS} value={plan.status} />}
+                badge={<StatusBadge meta={ENABLE_DISABLE} value={plan.status} />}
                 rows={[
                   { label: "版本", value: `v${plan.version ?? 1}` },
                   {

@@ -3,10 +3,11 @@ package com.longzhong.jinguan.ratelimit;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.audit.AuditResults;
 import com.longzhong.jinguan.common.ClientIps;
 import com.longzhong.jinguan.common.FixedWindowRateLimiter;
 import com.longzhong.jinguan.security.JwtAuthFilter;
-import com.longzhong.jinguan.security.JwtService;
+import com.longzhong.jinguan.security.LoginUser;
 import com.longzhong.jinguan.security.SecurityFilterChainCustomizer;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -143,7 +144,7 @@ public class ControlRateLimitFilter extends OncePerRequestFilter
           null,
           null,
           Map.of("path", request.getRequestURI(), "limit", limit),
-          "DENIED");
+          AuditResults.DENIED);
     } catch (RuntimeException e) {
       log.warn("限流审计写入失败: {}", e.getMessage());
     }
@@ -154,7 +155,7 @@ public class ControlRateLimitFilter extends OncePerRequestFilter
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
     if (auth != null && auth.isAuthenticated()) {
       Object principal = auth.getPrincipal();
-      if (principal instanceof JwtService.LoginUser user) {
+      if (principal instanceof LoginUser user) {
         return List.of("tenant:" + user.subject(), ipBucket);
       }
       if (principal != null) {

@@ -15,13 +15,6 @@ export interface PaymentCallbackResult {
   replayed: boolean;
 }
 
-export interface PaymentOrderQuery {
-  orderId: string;
-  providerStatus: string;
-  status: string;
-  amountCredits: string;
-}
-
 export interface PaymentOrderSummary {
   orderId: string;
   subject: string;
@@ -47,10 +40,6 @@ export function createOrder(
 
 export function mockPay(orderId: string): Promise<PaymentCallbackResult> {
   return unwrap(client.POST("/payments/mock/{orderId}/pay", { params: { path: { orderId } } }));
-}
-
-export function queryOrder(orderId: string): Promise<PaymentOrderQuery> {
-  return unwrap(client.GET("/payments/orders/{orderId}", { params: { path: { orderId } } }));
 }
 
 export function listOrders(page = 0, size = 50): Promise<PaymentOrderSummary[]> {

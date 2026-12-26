@@ -1,6 +1,7 @@
 package com.longzhong.jinguan.wallet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -8,12 +9,12 @@ import com.longzhong.jinguan.common.IdempotencyConflictException;
 import com.longzhong.jinguan.common.InsufficientFundsException;
 import com.longzhong.jinguan.user.PrincipalEntity;
 import com.longzhong.jinguan.user.PrincipalRepository;
+import com.longzhong.jinguan.user.SuspensionService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -32,6 +33,7 @@ class WalletReplayAdjudicationTest {
   @Autowired WalletService wallet;
   @Autowired PrincipalRepository users;
   @Autowired LedgerEntryRepository ledger;
+  @Autowired SuspensionService suspension;
 
   private String newUser(String username) {
     return users.save(PrincipalEntity.jit("sub-" + username, username)).getSubject();
@@ -51,7 +53,7 @@ class WalletReplayAdjudicationTest {
     assertTrue(result.replayed(), "低余额下已扣分录重投应返回重放");
     assertEquals(40, wallet.balance(subject), "重放不改变余额");
     assertTrue(ledger.findByRefId("usage:replay-r1").isPresent(), "同 refId 分录存在");
-    Assertions.assertFalse(users.findSuspendedSubjects().contains(subject), "合法重放不得置位业务停服");
+    assertFalse(users.findSuspendedSubjects().contains(subject), "合法重放不得置位业务停服");
   }
 
   @Test
@@ -65,7 +67,7 @@ class WalletReplayAdjudicationTest {
         IdempotencyConflictException.class,
         () -> wallet.debit(subject, 50, WalletService.REASON_USAGE, "usage:replay-r2", null, null));
     assertEquals(40, wallet.balance(subject), "冲突不新增分录");
-    Assertions.assertFalse(users.findSuspendedSubjects().contains(subject), "冲突不置位停服");
+    assertFalse(users.findSuspendedSubjects().contains(subject), "冲突不置位停服");
   }
 
   @Test
@@ -110,5 +112,22 @@ class WalletReplayAdjudicationTest {
     assertEquals(0, conflicts.get(), "同载荷不得误报冲突");
     assertEquals(0, wallet.balance(subject), "终态余额 = 60 - 60");
     assertTrue(ledger.findByRefId("usage:replay-r3").isPresent(), "同 refId 分录存在");
+  }
+
+  @Test
+  void replayDoesNotClearSuspendedStatus() {
+    String subject = newUser("replay-u4");
+    wallet.credit(subject, 100, WalletService.REASON_MANUAL_TOPUP, "replay-seed-4", null, null);
+    wallet.debit(subject, 100, WalletService.REASON_USAGE, "usage:replay-r4", null, null);
+    suspension.markSuspended(subject); // 余额清零后置位欠费停服。
+
+    // 同键同载荷重放未入新资金,不得顺带清掉停服状态;真实恢复只能来自新充值。
+    var result =
+        wallet.debit(subject, 100, WalletService.REASON_USAGE, "usage:replay-r4", null, null);
+
+    assertTrue(result.replayed(), "停服用户同键重投应返回重放");
+    assertTrue(suspension.suspendedSubjects().contains(subject), "重放不得清除停服状态");
+    wallet.credit(subject, 50, WalletService.REASON_MANUAL_TOPUP, "replay-seed-4b", null, null);
+    assertFalse(suspension.suspendedSubjects().contains(subject), "新入账资金应清除停服状态");
   }
 }

@@ -1,6 +1,6 @@
 /* 商店目录：只引用运行时 Bot;引用失效显示、不静默隐藏。 */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ControlList, Feedback } from "@/components/control/control-list";
@@ -22,7 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { errorDetail } from "@/lib/api";
+import { useMutationFeedback } from "@/hooks/use-mutation-feedback";
 import {
   type CatalogEntryView,
   changeCatalogEnabled,
@@ -48,25 +48,12 @@ const EMPTY = {
 };
 
 export default function CatalogPage() {
-  const queryClient = useQueryClient();
   const catalog = useQuery({ queryKey: ["control", "catalog"], queryFn: fetchCatalog });
   const tenants = useQuery({ queryKey: ["control", "tenants"], queryFn: fetchTenants });
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const feedback = useMutationFeedback(["control", "catalog"]);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [draft, setDraft] = useState(EMPTY);
   const [toggle, setToggle] = useState<CatalogEntryView | null>(null);
-
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["control", "catalog"] });
-  const succeed = (message: string) => {
-    setError("");
-    setSuccess(message);
-    void invalidate();
-  };
-  const fail = (err: unknown) => {
-    setSuccess("");
-    setError(errorDetail(err));
-  };
 
   const openCreate = () => {
     setDraft(EMPTY);
@@ -110,9 +97,9 @@ export default function CatalogPage() {
     },
     onSuccess: () => {
       setEditing(null);
-      succeed("目录条目已保存");
+      feedback.succeed("目录条目已保存");
     },
-    onError: fail,
+    onError: feedback.fail,
   });
 
   const toggleEnabled = useMutation({
@@ -120,9 +107,9 @@ export default function CatalogPage() {
       changeCatalogEnabled(toggle?.id ?? "", !toggle?.enabled, reason),
     onSuccess: () => {
       setToggle(null);
-      succeed("目录状态已更新");
+      feedback.succeed("目录状态已更新");
     },
-    onError: fail,
+    onError: feedback.fail,
   });
 
   return (
@@ -132,7 +119,7 @@ export default function CatalogPage() {
         description="只登记 Bot 引用与运营字段;可用性来自 kongming 只读投影。"
         actions={<Button onClick={openCreate}>新建条目</Button>}
       />
-      <Feedback error={error} success={success} />
+      <Feedback error={feedback.error} success={feedback.success} />
       <ControlList
         loading={catalog.isLoading}
         error={catalog.error}

@@ -30,13 +30,15 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
-/** Keycloak授权码 + PKCE 登录：state 单次、nonce/iss/aud/exp 校验与 JWKS 验签。 */
+/**
+ * Keycloak授权码 + PKCE 登录：state 单次、nonce/iss/aud/exp 校验与 JWKS 验签。
+ *
+ * <p>设计说明(替代 GodClass 抑制注解):本类是 OIDC relying-party 协议的编排者——授权请求构造、 回调五步校验(state/nonce/iss/aud/exp
+ * 顺序不可拆散)、JWKS 发现缓存与令牌兑换必须共享同一份 协议上下文(props/discovery/decoders);按步骤拆类会把安全校验链分散到多个文件,校验顺序约束
+ * (拆散即漏洞)反而失去单一执行点。方法多为私有小步,耦合对象数与协议步骤数一致,属领域固有复杂度。
+ */
 @Service
-@SuppressWarnings({
-  "PMD.CouplingBetweenObjects",
-  "PMD.GodClass",
-  "PMD.TooManyMethods"
-}) // RP 协议编排集中在本类,拆分反而分散安全校验
+@SuppressWarnings({"PMD.CouplingBetweenObjects", "PMD.GodClass", "PMD.TooManyMethods"})
 public class OidcLoginService {
 
   private static final Duration STATE_TTL = Duration.ofMinutes(10);
@@ -47,7 +49,7 @@ public class OidcLoginService {
   private final OidcLoginStateRepository states;
   private final PrincipalService principals;
   private final TokenIssuer tokens;
-  private final RestClient http = buildHttpClient();
+  private final RestClient http;
   private final Map<String, JwtDecoder> decoders = new ConcurrentHashMap<>();
 
   public OidcLoginService(
@@ -65,6 +67,7 @@ public class OidcLoginService {
           "启用Keycloak OIDC 时必须配置 issuer/client-id/client-secret/redirect-uri");
     }
     this.props = props;
+    this.http = buildHttpClient(props);
     this.discovery = discovery;
     this.states = states;
     this.principals = principals;
@@ -169,10 +172,10 @@ public class OidcLoginService {
     return props.frontendSuccessUrl();
   }
 
-  private static RestClient buildHttpClient() {
+  private static RestClient buildHttpClient(OidcProperties props) {
     SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-    factory.setConnectTimeout(3000);
-    factory.setReadTimeout(5000);
+    factory.setConnectTimeout((int) props.connectTimeoutMs().toMillis());
+    factory.setReadTimeout((int) props.readTimeoutMs().toMillis());
     return RestClient.builder().requestFactory(factory).build();
   }
 

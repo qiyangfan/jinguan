@@ -39,7 +39,7 @@ public class TenantEntity {
     entity.id = UUID.randomUUID().toString();
     entity.tenantKey = tenantKey;
     entity.name = name;
-    entity.status = "ACTIVE";
+    entity.status = TenantStatus.ACTIVE;
     entity.createdAt = Instant.now();
     entity.updatedAt = entity.createdAt;
     return entity;
@@ -56,12 +56,12 @@ public class TenantEntity {
   }
 
   void enable() {
-    this.status = "ACTIVE";
+    this.status = TenantStatus.ACTIVE;
     this.updatedAt = Instant.now();
   }
 
   public boolean isActive() {
-    return "ACTIVE".equals(status);
+    return TenantStatus.ACTIVE.equals(status);
   }
 
   public String getId() {

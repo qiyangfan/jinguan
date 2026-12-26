@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 
-export const THEME_STORAGE_KEY = "jinguan-theme";
+const THEME_STORAGE_KEY = "jinguan-theme";
 
 export type Theme = "light" | "dark";
 
@@ -19,7 +19,7 @@ function systemTheme(): Theme {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-export function resolveTheme(): Theme {
+function resolveTheme(): Theme {
   return readStored() ?? systemTheme();
 }
 

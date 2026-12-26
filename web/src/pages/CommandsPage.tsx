@@ -1,6 +1,6 @@
 /* 跨服务命令：提交有限 action（按 X-01 schema 校验），查看 pending/结果/死信。 */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ControlList, Feedback } from "@/components/control/control-list";
@@ -20,7 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { errorDetail } from "@/lib/api";
+import { useMutationFeedback } from "@/hooks/use-mutation-feedback";
 import { fetchCommands, fetchServices, submitCommand } from "@/lib/control-api";
 
 const ACTIONS = [
@@ -35,15 +35,13 @@ const ACTIONS = [
 ];
 
 export default function CommandsPage() {
-  const queryClient = useQueryClient();
   const [status, setStatus] = useState("");
   const commands = useQuery({
     queryKey: ["control", "commands", status],
     queryFn: () => fetchCommands(undefined, status || undefined),
   });
   const services = useQuery({ queryKey: ["control", "services"], queryFn: fetchServices });
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const feedback = useMutationFeedback(["control", "commands"]);
   const [submitOpen, setSubmitOpen] = useState(false);
   const [draft, setDraft] = useState({
     serviceId: "kongming",
@@ -79,14 +77,9 @@ export default function CommandsPage() {
     },
     onSuccess: () => {
       setSubmitOpen(false);
-      setError("");
-      setSuccess("命令已提交");
-      void queryClient.invalidateQueries({ queryKey: ["control", "commands"] });
+      feedback.succeed("命令已提交");
     },
-    onError: (err) => {
-      setSuccess("");
-      setError(errorDetail(err));
-    },
+    onError: feedback.fail,
   });
 
   const serviceOptions =
@@ -122,7 +115,7 @@ export default function CommandsPage() {
           </SelectContent>
         </Select>
       </div>
-      <Feedback error={error} success={success} />
+      <Feedback error={feedback.error} success={feedback.success} />
       <ControlList
         loading={commands.isLoading}
         error={commands.error}

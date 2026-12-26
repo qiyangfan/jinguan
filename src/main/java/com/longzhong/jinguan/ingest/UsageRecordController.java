@@ -1,6 +1,6 @@
 package com.longzhong.jinguan.ingest;
 
-import com.longzhong.jinguan.security.JwtService;
+import com.longzhong.jinguan.security.LoginUser;
 import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -22,7 +22,7 @@ public class UsageRecordController {
   /** 本人用量明细(新→旧,分页)。 */
   @GetMapping("/wallet/usage")
   public List<UsageRecordEntity> mine(
-      @AuthenticationPrincipal JwtService.LoginUser user,
+      @AuthenticationPrincipal LoginUser user,
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "20") int size) {
     return usageRecords.byUser(user.subject(), page, size).getContent();

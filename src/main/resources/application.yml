@@ -63,6 +63,9 @@ jinguan:
     post-logout-redirect-uri: ${JINGUAN_OIDC_POST_LOGOUT_REDIRECT_URI:}
     frontend-success-url: ${JINGUAN_OIDC_FRONTEND_SUCCESS_URL:/}
     scopes: [openid, profile, email]
+    # 与 Keycloak 的 HTTP 超时:连接/读取毫秒数。
+    connect-timeout-ms: ${JINGUAN_OIDC_CONNECT_TIMEOUT_MS:3000}
+    read-timeout-ms: ${JINGUAN_OIDC_READ_TIMEOUT_MS:5000}
     # 过期登录 state 清理间隔；state TTL 10 分钟，过期即可删。
     state-cleanup-seconds: ${JINGUAN_OIDC_STATE_CLEANUP_SECONDS:600}
   break-glass:
@@ -161,3 +164,21 @@ jinguan:
     max-attempts: ${JINGUAN_ALERT_MAX_ATTEMPTS:5}
     delivery-interval-seconds: ${JINGUAN_ALERT_DELIVERY_INTERVAL:30}
     operational-token: ${JINGUAN_ALERT_REPORT_TOKEN:}
+    # 各 @Scheduled 任务的间隔键只在代码里带默认值(@Scheduled 的 ${...:N} 兜底),
+    # 此处刻意不露出,避免 yml 与代码默认值两处漂移;运维按需以 JINGUAN_* 环境变量或
+    # 在此补键覆盖。键名与默认值清单(与代码逐一对应,改代码须同步本注释):
+    #   jinguan.alerts.delivery-interval-seconds:30      AlertDeliveryScheduler
+    #   jinguan.alerts.retention-interval-seconds:86400  AlertRetentionScheduler
+    #   jinguan.audit.cleanup-interval-seconds:3600      AuditRetentionScheduler
+    #   jinguan.commands.sweep-interval-seconds:30       CommandMaintenanceScheduler(扫描)
+    #   jinguan.commands.cleanup-interval-seconds:3600   CommandMaintenanceScheduler(清理)
+    #   jinguan.oidc.state-cleanup-seconds:600           OidcStateCleanupScheduler
+    #   jinguan.security.refresh-cleanup-seconds:3600    RefreshSessionCleanupScheduler
+    #   jinguan.payment.expiry-scan-seconds:30           PaymentExpiryScheduler
+    #   jinguan.settlement.fixed-delay-ms:30000          UsageSettlementScheduler
+    #   jinguan.usage.aggregate-interval-seconds:60      UsageAggregationScheduler
+    #   jinguan.usage.cleanup-interval-seconds:3600      (用量原始行清理)
+    #   jinguan.registry.cleanup-interval-seconds:3600   ServiceRegistryCleanupScheduler
+    #   jinguan.sagas.advance-interval-seconds:30        SagaScheduler(推进)
+    #   jinguan.sagas.cleanup-interval-seconds:3600      SagaScheduler(清理)
+    #   jinguan.services.read.cleanup-interval-seconds:3600 (服务读模型清理,ProjectionCleanupScheduler)

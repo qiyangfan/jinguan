@@ -27,7 +27,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { errorDetail } from "@/lib/api";
 import { yuanPerMillion2credits } from "@/lib/money";
-import type { PricingView, TimeWindow } from "@/lib/pricing-api";
+import type { PricingRow, TimeWindow } from "@/lib/pricing-api";
 import { adminList, remove, upsert } from "@/lib/pricing-api";
 
 interface UpsertForm {
@@ -88,7 +88,7 @@ function currencySymbol(c: string): string {
   return `${c} `;
 }
 
-const PRICING_COLUMNS: DataListColumn<PricingView>[] = [
+const PRICING_COLUMNS: DataListColumn<PricingRow>[] = [
   {
     key: "alias",
     header: "别名",
@@ -194,7 +194,7 @@ export default function PricingPage() {
     upsertMut.mutate();
   }
 
-  function editExisting(v: PricingView) {
+  function editExisting(v: PricingRow) {
     setForm({
       alias: v.alias,
       currency: v.currency,
@@ -206,7 +206,7 @@ export default function PricingPage() {
       reason: "",
     });
   }
-  const pricingActions: DataListAction<PricingView>[] = [
+  const pricingActions: DataListAction<PricingRow>[] = [
     { label: "编辑", onSelect: editExisting },
     {
       label: "删除",

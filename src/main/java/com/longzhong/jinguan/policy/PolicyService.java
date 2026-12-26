@@ -3,6 +3,7 @@ package com.longzhong.jinguan.policy;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.audit.AuditResults;
 import com.longzhong.jinguan.common.ConflictException;
 import com.longzhong.jinguan.common.NotFoundException;
 import com.longzhong.jinguan.controlversion.ControlVersionService;
@@ -10,8 +11,11 @@ import com.longzhong.jinguan.tenant.TenantQueryService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 共享策略包激活/回滚:只引用服务域规则集版本,不存储规则体。 */
 @Service
@@ -26,18 +30,22 @@ public class PolicyService {
   private final PolicyValidation validation;
   private final ControlVersionService versions;
   private final AuditRecorder recorder;
+  private final TransactionTemplate requiresNew;
 
   public PolicyService(
       PolicyPackageRepository packages,
       TenantQueryService tenants,
       PolicyValidation validation,
       ControlVersionService versions,
-      AuditRecorder recorder) {
+      AuditRecorder recorder,
+      PlatformTransactionManager transactionManager) {
     this.packages = packages;
     this.tenants = tenants;
     this.validation = validation;
     this.versions = versions;
     this.recorder = recorder;
+    this.requiresNew = new TransactionTemplate(transactionManager);
+    this.requiresNew.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
   }
 
   /** 创建策略包引用;service_id 必须是身份目录中的已知服务。 */
@@ -60,10 +68,20 @@ public class PolicyService {
     String normalizedService = validation.requireKnownService(serviceId);
     String normalizedScope = validation.normalizeScope(scope);
     ResolvedScope resolved = resolveScope(normalizedScope, tenantId);
-    PolicyPackageEntity policy =
-        packages.save(
-            PolicyPackageEntity.create(
-                packageKey, normalizedService, normalizedScope, resolved.tenantId()));
+    PolicyPackageEntity policy;
+    try {
+      policy =
+          packages.saveAndFlush(
+              PolicyPackageEntity.create(
+                  packageKey, normalizedService, normalizedScope, resolved.tenantId()));
+    } catch (DataIntegrityViolationException e) {
+      // 并发同 key:唯一索引兜底;重读胜方确认后按冲突拒绝,而非裸抛 500。
+      Boolean winnerExists = requiresNew.execute(status -> packages.existsByPackageKey(packageKey));
+      if (!Boolean.TRUE.equals(winnerExists)) {
+        throw e; // 重读无胜方,完整性错误并非唯一键竞争。
+      }
+      throw new ConflictException("策略包已存在: " + packageKey, e);
+    }
     String initial = validation.normalizeRulesetVersion(initialRulesetVersion);
     if (initial != null) {
       policy.activate(initial);
@@ -83,7 +101,7 @@ public class PolicyService {
             "scope", normalizedScope,
             "rulesetVersion", initial == null ? "" : initial,
             "version", version),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     return viewOf(policy);
   }
 
@@ -121,7 +139,7 @@ public class PolicyService {
             "packageKey", policy.getPackageKey(),
             "rulesetVersion", normalized,
             "version", version),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     return viewOf(policy);
   }
 
@@ -150,7 +168,7 @@ public class PolicyService {
             "packageKey", policy.getPackageKey(),
             "rulesetVersion", policy.getActiveRulesetVersion(),
             "version", version),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     return viewOf(policy);
   }
 

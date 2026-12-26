@@ -1,6 +1,7 @@
 package com.longzhong.jinguan.user;
 
 import com.longzhong.jinguan.security.JwtService;
+import com.longzhong.jinguan.security.LoginUser;
 import java.time.Duration;
 import java.time.Instant;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,7 +38,7 @@ public class RefreshTokenService {
    * 票,拒绝时为 null。
    */
   @Transactional
-  public String rotate(JwtService.LoginUser presented) {
+  public String rotate(LoginUser presented) {
     Instant now = Instant.now();
     RefreshSession session = sessions.findById(presented.jti()).orElse(null);
     if (session == null) {
@@ -56,7 +57,7 @@ public class RefreshTokenService {
     sessions.revokeAllByUser(subject);
   }
 
-  private String rotateToSuccessor(JwtService.LoginUser presented, Instant now) {
+  private String rotateToSuccessor(LoginUser presented, Instant now) {
     JwtService.RefreshTicket successor =
         jwtService.issueRefreshTicket(presented.subject(), presented.username(), presented.role());
     sessions.save(
@@ -66,7 +67,7 @@ public class RefreshTokenService {
     return successor.token();
   }
 
-  private String replay(RefreshSession session, JwtService.LoginUser presented, Instant now) {
+  private String replay(RefreshSession session, LoginUser presented, Instant now) {
     if (session != null
         && session.getRotatedAt() != null
         && !now.isAfter(session.getRotatedAt().plus(grace))) {
@@ -77,7 +78,7 @@ public class RefreshTokenService {
   }
 
   /** 沿墓碑链接找到仍活跃的后继票并重签:宽限内的并发续期与客户端重试因此落到同一会话。 链断(后继已吊销、已过期或超出跳数)则吊销全家族并拒绝,宽限不得复活已吊销会话。 */
-  private String liveSuccessor(String jti, JwtService.LoginUser presented, Instant now) {
+  private String liveSuccessor(String jti, LoginUser presented, Instant now) {
     String current = jti;
     for (int hop = 0; hop < MAX_CHAIN_HOPS && current != null; hop++) {
       RefreshSession row = sessions.findById(current).orElse(null);

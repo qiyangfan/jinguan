@@ -184,7 +184,7 @@ describe("控制面 API 路径", () => {
     session.setAccessToken("expired");
     fetchMock.mockImplementation(() => jsonResponse(401, {}));
 
-    await expect(m.downloadProjection("kongming")).rejects.toThrow("下载失败(HTTP 401)");
+    await expect(m.downloadProjection("kongming")).rejects.toThrow("登录已过期,请重新登录");
     expect(session.getAccessToken()).toBeNull();
 
     fetchMock.mockReset();
@@ -193,7 +193,7 @@ describe("控制面 API 路径", () => {
     );
     session.setAccessToken("expired-again");
 
-    await expect(m.downloadProjection("kongming")).rejects.toThrow("下载失败(HTTP 401)");
+    await expect(m.downloadProjection("kongming")).rejects.toThrow("登录已过期,请重新登录");
     expect(
       fetchMock.mock.calls.filter(([input]) => {
         return pathOf(input).endsWith("/projection/export");

@@ -8,4 +8,9 @@ public class ConflictException extends DomainException {
   public ConflictException(String message) {
     super(message);
   }
+
+  /** 保留底层异常(如唯一索引竞争的 DataIntegrityViolationException)便于排障溯源。 */
+  public ConflictException(String message, Throwable cause) {
+    super(message, cause);
+  }
 }

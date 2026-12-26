@@ -2,6 +2,7 @@ package com.longzhong.jinguan.user;
 
 import com.longzhong.jinguan.common.RefreshReuseException;
 import com.longzhong.jinguan.security.JwtService;
+import com.longzhong.jinguan.security.LoginUser;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
 import org.springframework.http.HttpHeaders;
@@ -37,8 +38,7 @@ public class AuthController {
   public ResponseEntity<Object> refresh(
       @CookieValue(name = AuthCookies.REFRESH_COOKIE, required = false) String refreshCookie,
       HttpServletResponse response) {
-    JwtService.LoginUser presented =
-        refreshCookie == null ? null : jwtService.verifyRefresh(refreshCookie);
+    LoginUser presented = refreshCookie == null ? null : jwtService.verifyRefresh(refreshCookie);
     if (presented == null) {
       return unauthorized("refresh 凭证无效");
     }
@@ -52,8 +52,8 @@ public class AuthController {
     } catch (RuntimeException e) {
       return unauthorized("账号不可用");
     }
-    JwtService.LoginUser current =
-        new JwtService.LoginUser(
+    LoginUser current =
+        new LoginUser(
             principal.getSubject(),
             principal.getUsername(),
             principal.getRole(),
@@ -85,7 +85,7 @@ public class AuthController {
     if (refreshCookie == null) {
       return;
     }
-    JwtService.LoginUser user = jwtService.verifyRefresh(refreshCookie);
+    LoginUser user = jwtService.verifyRefresh(refreshCookie);
     if (user != null) {
       refreshTokens.revokeAll(user.subject());
     }

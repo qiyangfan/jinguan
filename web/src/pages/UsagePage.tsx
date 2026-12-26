@@ -113,6 +113,7 @@ export default function UsagePage() {
   });
 
   const items = aggregates.data ?? [];
+  // 后端已加行数上限(默认 1000、上限 5000),本页按拉回窗口本地分页。
   const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const current = Math.min(page, pageCount - 1);
   const rows = items.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);

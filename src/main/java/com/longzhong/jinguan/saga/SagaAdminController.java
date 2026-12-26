@@ -1,7 +1,7 @@
 package com.longzhong.jinguan.saga;
 
 import com.longzhong.jinguan.common.StrictJson;
-import com.longzhong.jinguan.security.JwtService;
+import com.longzhong.jinguan.security.LoginUser;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -48,7 +48,7 @@ public class SagaAdminController {
 
   @PostMapping("/admin/sagas")
   public SagaViews.SagaView start(
-      @RequestBody JsonNode body, @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @RequestBody JsonNode body, @AuthenticationPrincipal LoginUser actor) {
     StrictJson.requireOnly(body, START_FIELDS);
     String type = text(body, FIELD_TYPE);
     String reason = text(body, FIELD_REASON);
@@ -82,7 +82,7 @@ public class SagaAdminController {
   public SagaViews.SagaView close(
       @PathVariable String id,
       @RequestBody JsonNode body,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     StrictJson.requireOnly(body, CLOSE_FIELDS);
     return lifecycle.close(id, text(body, FIELD_REASON), actor.subject());
   }

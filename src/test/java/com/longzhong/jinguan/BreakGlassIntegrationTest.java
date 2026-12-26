@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-import com.longzhong.jinguan.security.BreakGlassAuditRepository;
+import com.longzhong.jinguan.audit.BreakGlassAuditRepository;
 import com.longzhong.jinguan.security.BreakGlassService;
 import com.longzhong.jinguan.security.JwtService;
 import org.junit.jupiter.api.Test;

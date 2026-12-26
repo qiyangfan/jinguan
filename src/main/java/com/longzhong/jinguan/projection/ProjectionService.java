@@ -25,7 +25,6 @@ public class ProjectionService {
           ".*(password|passwd|token|secret|credential|api[_-]?key|authorization|connection|dsn).*",
           Pattern.CASE_INSENSITIVE);
   private static final String MASK = "***";
-  private static final String STATE_UNKNOWN = "UNKNOWN";
 
   private final ServiceProjectionRepository projections;
   private final ServiceReadClient readClient;
@@ -115,7 +114,7 @@ public class ProjectionService {
   /** 导出脱敏后的 sections JSON。 */
   public String exportJson(String serviceId) {
     ProjectionView view = get(serviceId);
-    if (STATE_UNKNOWN.equals(view.state())) {
+    if (ProjectionState.UNKNOWN.equals(view.state())) {
       throw new NotFoundException("服务无可用投影: " + serviceId);
     }
     return view.sections() == null ? "{}" : view.sections().toString();
@@ -123,7 +122,7 @@ public class ProjectionService {
 
   private ProjectionView unknown(String serviceId, boolean mappingConfigured) {
     return new ProjectionView(
-        serviceId, "UNKNOWN", mappingConfigured, null, null, null, null, null);
+        serviceId, ProjectionState.UNKNOWN, mappingConfigured, null, null, null, null, null);
   }
 
   private ProjectionView viewOf(ServiceProjectionEntity entity, boolean mappingConfigured) {
@@ -135,11 +134,13 @@ public class ProjectionService {
     try {
       sections = mapper.readTree(entity.getPayloadJson());
     } catch (RuntimeException e) {
+      // 缓存载荷损坏按空 sections 展示而非 500;留痕以便定位是哪个服务的缓存坏了。
+      log.warn("投影缓存载荷解析失败 service={}: {}", entity.getServiceId(), e.getMessage());
       sections = mapper.createObjectNode();
     }
     return new ProjectionView(
         entity.getServiceId(),
-        fresh ? "FRESH" : "STALE",
+        fresh ? ProjectionState.FRESH : ProjectionState.STALE,
         mappingConfigured,
         entity.getVersion(),
         entity.getEtag(),
@@ -154,6 +155,7 @@ public class ProjectionService {
     try {
       node = mapper.readTree(sectionsJson);
     } catch (RuntimeException e) {
+      log.warn("上游投影载荷解析失败,按空 sections 入缓存: {}", e.getMessage());
       return mapper.createObjectNode();
     }
     Object converted = mapper.convertValue(node, Object.class);

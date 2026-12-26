@@ -1,4 +1,4 @@
-package com.longzhong.jinguan.security;
+package com.longzhong.jinguan.audit;
 
 import java.time.Instant;
 import org.springframework.data.jpa.repository.JpaRepository;

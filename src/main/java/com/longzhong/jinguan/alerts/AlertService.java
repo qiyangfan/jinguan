@@ -3,6 +3,7 @@ package com.longzhong.jinguan.alerts;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.audit.AuditResults;
 import com.longzhong.jinguan.common.Redaction;
 import java.time.Instant;
 import java.util.List;
@@ -71,6 +72,9 @@ public class AlertService {
       Map<String, Object> payload,
       String runbook) {
     Instant windowStart = Instant.now().minusSeconds(properties.dedupWindowSeconds());
+    // 先查后插非原子:并发 raise 同一 dedup_key 可能同时通过 exists 检查、各自入队,
+    // 窗口内出现重复告警。告警重复属可接受的降级(重复告警仍会被正常投递与保留),
+    // 不为它引入唯一约束或加锁——dedup_key 上加唯一索引会把窗口语义变成全局唯一。
     if (repository.existsByDedupKeyAndCreatedAtAfter(dedupKey, windowStart)) {
       return false;
     }
@@ -95,7 +99,7 @@ public class AlertService {
         tenantKey,
         null,
         Map.of("type", type, "severity", severity, "source", source),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     log.warn("告警入队 type={} severity={} source={} dedup={}", type, severity, source, dedupKey);
     return true;
   }
@@ -116,7 +120,7 @@ public class AlertService {
         event.getTenantKey(),
         "人工确认",
         Map.of("type", event.getType()),
-        "SUCCESS");
+        AuditResults.SUCCESS);
   }
 
   @Transactional(readOnly = true)
@@ -153,7 +157,11 @@ public class AlertService {
     try {
       return mapper.writeValueAsString(payload);
     } catch (JacksonException e) {
-      return "{}";
+      // 载荷不可序列化时降级为键集掩码,不丢弃告警,但必须留痕。
+      log.warn("告警载荷序列化失败,以键集代替: {}", e.getOriginalMessage());
+      return payload.keySet().stream()
+          .map(k -> "\"" + k + "\":\"" + Redaction.MASK + "\"")
+          .collect(java.util.stream.Collectors.joining(",", "{", "}"));
     }
   }
 }

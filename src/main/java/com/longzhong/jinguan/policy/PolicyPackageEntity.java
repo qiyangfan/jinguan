@@ -58,7 +58,7 @@ public class PolicyPackageEntity {
     entity.scope = scope;
     entity.tenantId = tenantId;
     entity.activeVersion = 0;
-    entity.status = "ACTIVE";
+    entity.status = PolicyStatus.ACTIVE;
     entity.createdAt = Instant.now();
     entity.updatedAt = entity.createdAt;
     return entity;

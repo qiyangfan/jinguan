@@ -3,14 +3,18 @@ package com.longzhong.jinguan.catalog;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.audit.AuditResults;
 import com.longzhong.jinguan.common.ConflictException;
 import com.longzhong.jinguan.common.NotFoundException;
 import com.longzhong.jinguan.controlversion.ControlVersionService;
 import com.longzhong.jinguan.tenant.TenantQueryService;
 import java.util.List;
 import java.util.Map;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 商店目录运营:引用运行时 Bot,不可用显示 MISSING,不静默隐藏。 */
 @Service
@@ -25,6 +29,7 @@ public class CatalogService {
   private final CatalogAvailability availability;
   private final ControlVersionService versions;
   private final AuditRecorder recorder;
+  private final TransactionTemplate requiresNew;
 
   public CatalogService(
       CatalogEntryRepository entries,
@@ -32,13 +37,16 @@ public class CatalogService {
       CatalogValidation validation,
       CatalogAvailability availability,
       ControlVersionService versions,
-      AuditRecorder recorder) {
+      AuditRecorder recorder,
+      PlatformTransactionManager transactionManager) {
     this.entries = entries;
     this.tenants = tenants;
     this.validation = validation;
     this.availability = availability;
     this.versions = versions;
     this.recorder = recorder;
+    this.requiresNew = new TransactionTemplate(transactionManager);
+    this.requiresNew.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
   }
 
   /** 目录写入参数。 */
@@ -67,18 +75,28 @@ public class CatalogService {
     }
     String normalizedBotKey = validation.requireBotKey(botKey);
     CatalogValidation.Normalized normalized = validation.normalize(input);
-    CatalogEntryEntity entity =
-        entries.save(
-            CatalogEntryEntity.create(
-                entryKey,
-                normalizedBotKey,
-                botTenantKey,
-                normalized.title(),
-                normalized.summary(),
-                normalized.visibility(),
-                normalized.tenantId(),
-                normalized.entitlementKey(),
-                input.featured()));
+    CatalogEntryEntity entity;
+    try {
+      entity =
+          entries.saveAndFlush(
+              CatalogEntryEntity.create(
+                  entryKey,
+                  normalizedBotKey,
+                  botTenantKey,
+                  normalized.title(),
+                  normalized.summary(),
+                  normalized.visibility(),
+                  normalized.tenantId(),
+                  normalized.entitlementKey(),
+                  input.featured()));
+    } catch (DataIntegrityViolationException e) {
+      // 并发同 key:唯一索引兜底;重读胜方确认后按冲突拒绝,而非裸抛 500。
+      Boolean winnerExists = requiresNew.execute(status -> entries.existsByEntryKey(entryKey));
+      if (!Boolean.TRUE.equals(winnerExists)) {
+        throw e; // 重读无胜方,完整性错误并非唯一键竞争。
+      }
+      throw new ConflictException("目录条目已存在: " + entryKey, e);
+    }
     long version = versions.bump();
     recorder.record(
         AuditActor.user(actorSubject, actorRole),
@@ -92,7 +110,7 @@ public class CatalogService {
             "botKey", normalizedBotKey,
             "visibility", normalized.visibility(),
             "version", version),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     return viewOf(entity, availability.load());
   }
 
@@ -120,7 +138,7 @@ public class CatalogService {
         normalized.tenantKey(),
         reason,
         Map.of("entryKey", entity.getEntryKey(), "version", version),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     return viewOf(entity, availability.load());
   }
 
@@ -142,7 +160,7 @@ public class CatalogService {
           null,
           reason,
           Map.of("entryKey", entity.getEntryKey(), "enabled", enabled),
-          "SUCCESS");
+          AuditResults.SUCCESS);
     }
     return viewOf(entity, availability.load());
   }

@@ -2,6 +2,7 @@ package com.longzhong.jinguan.alerts;
 
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Limit;
@@ -23,5 +24,6 @@ public interface AlertEventRepository extends JpaRepository<AlertEventEntity, St
 
   List<AlertEventEntity> findAllByOrderByCreatedAtDesc(Limit limit);
 
-  List<AlertEventEntity> findByStatusInAndCreatedAtBefore(List<String> statuses, Instant cutoff);
+  List<AlertEventEntity> findByStatusInAndCreatedAtBefore(
+      Collection<String> statuses, Instant cutoff);
 }

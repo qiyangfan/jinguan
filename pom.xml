@@ -25,7 +25,8 @@
     <maven-pmd.version>3.28.0</maven-pmd.version>
     <maven-enforcer.version>3.7.0</maven-enforcer.version>
     <spotbugs.version>4.10.5.0</spotbugs.version>
-    <springdoc.version>3.3.0</springdoc.version>
+    <cyclonedx.version>2.9.3</cyclonedx.version>
+    <springdoc.version>3.3.1</springdoc.version>
     <testcontainers.version>1.21.4</testcontainers.version>
     <archunit.version>1.5.1</archunit.version>
     <json-schema-validator.version>1.5.6</json-schema-validator.version>
@@ -385,7 +386,7 @@
     <plugin>
       <groupId>org.cyclonedx</groupId>
       <artifactId>cyclonedx-maven-plugin</artifactId>
-      <version>2.9.3</version>
+      <version>${cyclonedx.version}</version>
       <configuration>
         <outputName>bom</outputName>
         <outputDirectory>${project.build.directory}</outputDirectory>

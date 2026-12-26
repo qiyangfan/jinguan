@@ -12,6 +12,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useHeuristicPage } from "@/hooks/use-heuristic-page";
 import { errorDetail } from "@/lib/api";
 import { type AuditFilter, downloadAuditCsv, fetchAudit } from "@/lib/control-api";
 
@@ -20,7 +21,7 @@ const PAGE_SIZE = 20;
 export default function AuditPage() {
   const [filter, setFilter] = useState<AuditFilter>({});
   const [draft, setDraft] = useState({ actor: "", action: "", result: "" });
-  const [page, setPage] = useState(0);
+  const { page, setPage, pageCountFor } = useHeuristicPage(PAGE_SIZE);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const audits = useQuery({
@@ -49,7 +50,7 @@ export default function AuditPage() {
   };
 
   const items = audits.data ?? [];
-  const pageCount = page + 1 + (items.length >= PAGE_SIZE ? 1 : 0);
+  const pageCount = pageCountFor(items.length);
 
   return (
     <div className="space-y-4">

@@ -3,6 +3,7 @@ package com.longzhong.jinguan.saga;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.audit.AuditResults;
 import com.longzhong.jinguan.common.ChangeReason;
 import com.longzhong.jinguan.common.ConflictException;
 import java.time.Instant;
@@ -48,7 +49,7 @@ public class SagaLifecycleService {
         null,
         reason,
         Map.of("action", "close"),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     return query.view(id);
   }
 
@@ -73,7 +74,7 @@ public class SagaLifecycleService {
         null,
         "流程保留期清理",
         Map.of("purged", purge.size(), "cutoff", cutoff.toString()),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     return purge.size();
   }
 }

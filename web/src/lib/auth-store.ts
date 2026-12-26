@@ -2,13 +2,7 @@
 
 import { create } from "zustand";
 
-import {
-  clearAccessToken,
-  getAccessToken,
-  onSessionCleared,
-  refreshSession,
-  setAccessToken,
-} from "./api";
+import { clearAccessToken, getAccessToken, onSessionCleared, refreshSession } from "./api";
 
 export interface LoginUser {
   subject: string;
@@ -71,8 +65,3 @@ export const useAuth = create<AuthState>((set) => {
     },
   };
 });
-
-/** 只设置新增 token 后调用；页面刷新由 bootstrap 经 refresh 恢复。 */
-export function acceptAccessToken(token: string): void {
-  setAccessToken(token);
-}

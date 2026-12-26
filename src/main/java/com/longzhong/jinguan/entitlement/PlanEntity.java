@@ -42,7 +42,7 @@ public class PlanEntity {
     entity.id = UUID.randomUUID().toString();
     entity.planKey = planKey;
     entity.name = name;
-    entity.status = "ACTIVE";
+    entity.status = BindingStatus.ACTIVE;
     entity.version = 1;
     entity.createdAt = Instant.now();
     entity.updatedAt = entity.createdAt;
@@ -62,7 +62,7 @@ public class PlanEntity {
   }
 
   public boolean isActive() {
-    return "ACTIVE".equals(status);
+    return BindingStatus.ACTIVE.equals(status);
   }
 
   public String getId() {

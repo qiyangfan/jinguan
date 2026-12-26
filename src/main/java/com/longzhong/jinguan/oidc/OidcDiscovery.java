@@ -30,10 +30,10 @@ public class OidcDiscovery {
   private volatile Document cached;
   private volatile Instant fetchedAt = Instant.EPOCH;
 
-  public OidcDiscovery() {
+  public OidcDiscovery(OidcProperties props) {
     SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-    factory.setConnectTimeout(3000);
-    factory.setReadTimeout(5000);
+    factory.setConnectTimeout((int) props.connectTimeoutMs().toMillis());
+    factory.setReadTimeout((int) props.readTimeoutMs().toMillis());
     this.http = RestClient.builder().requestFactory(factory).build();
   }
 

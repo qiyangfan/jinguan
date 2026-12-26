@@ -9,9 +9,12 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.longzhong.jinguan.command.CommandActionCatalog;
+import com.longzhong.jinguan.ingest.KeyRevocationQueryService;
 import com.longzhong.jinguan.ingest.UsageEventService;
+import com.longzhong.jinguan.pricing.PricingService;
 import com.longzhong.jinguan.registry.ServiceRegistryService;
 import com.longzhong.jinguan.snapshot.ControlSnapshot;
+import com.longzhong.jinguan.topology.TopologyService;
 import java.lang.reflect.RecordComponent;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,6 +29,7 @@ import tools.jackson.databind.node.ObjectNode;
 class ControlContractTypesTest {
 
   private static final Path ROOT = Path.of("src/main/resources/contracts/control-plane");
+  private static final String PROPERTIES = "properties";
   private static final ObjectMapper MAPPER = new ObjectMapper();
   private static final tools.jackson.databind.ObjectMapper JACKSON3 =
       new tools.jackson.databind.ObjectMapper();
@@ -77,21 +81,65 @@ class ControlContractTypesTest {
   }
 
   @Test
-  void registrationAndUsageDtoFieldsAreCoveredAndContainNoEndpoint() throws Exception {
+  void registrationDtoFieldsAreCoveredAndContainNoEndpoint() throws Exception {
     JsonNode registration =
         MAPPER.readTree(Files.readString(ROOT.resolve("service-registration.schema.json")));
-    for (RecordComponent component :
-        ServiceRegistryService.RegisterRequest.class.getRecordComponents()) {
-      assertTrue(
-          registration.path("properties").has(component.getName()),
-          "注册 DTO 字段未入契约: " + component.getName());
-    }
-    assertFalse(registration.path("properties").has("endpoint"), "注册契约不得包含 endpoint");
+    assertFieldsCovered(
+        registration.path(PROPERTIES), ServiceRegistryService.RegisterRequest.class, "注册");
+    assertFalse(registration.path(PROPERTIES).has("endpoint"), "注册契约不得包含 endpoint");
 
     JsonNode usage = MAPPER.readTree(Files.readString(ROOT.resolve("usage-events.schema.json")));
-    JsonNode eventProperties = usage.at("/properties/events/items/properties");
-    for (RecordComponent component : UsageEventService.EventInput.class.getRecordComponents()) {
-      assertTrue(eventProperties.has(component.getName()), "用量 DTO 字段未入契约: " + component.getName());
+    assertFieldsCovered(
+        usage.at("/properties/events/items/properties"), UsageEventService.EventInput.class, "用量");
+  }
+
+  /** 三根管子(价目下发/拓扑下发/吊销拉取)的 DTO 字段必须有 schema 单源,防止单边漂移。 */
+  @Test
+  void crossRepoPipelineDtoFieldsMatchContractSchemas() throws Exception {
+    JsonNode pricing = MAPPER.readTree(Files.readString(ROOT.resolve("pricing-view.schema.json")));
+    JsonNode pricingItem = pricing.at("/properties/pricing/items/properties");
+    assertFieldsCovered(pricingItem, PricingService.PricingView.class, "价目下发");
+    assertFieldsCovered(
+        pricingItem.at("/time_windows/items/properties"), PricingService.TimeWindow.class, "时段窗口");
+    assertTopologyFieldsCovered();
+    assertFieldsCovered(
+        MAPPER
+            .readTree(Files.readString(ROOT.resolve("key-revocations.schema.json")))
+            .path(PROPERTIES),
+        KeyRevocationQueryService.Snapshot.class,
+        "吊销名单");
+  }
+
+  /** 拓扑契约逐层切片断言;单独成方法以控制单测断言数。 */
+  private static void assertTopologyFieldsCovered() throws Exception {
+    JsonNode topology =
+        MAPPER.readTree(Files.readString(ROOT.resolve("topology-payload.schema.json")));
+    JsonNode topologyProps = topology.path(PROPERTIES);
+    assertFieldsCovered(topologyProps, TopologyService.TopologyPayload.class, "拓扑下发");
+    assertFieldsCovered(
+        topologyProps.at("/providers/items/properties"), TopologyService.ProviderDef.class, "供应商");
+    assertFieldsCovered(
+        topologyProps.at("/providers/items/properties/keys/items/properties"),
+        TopologyService.KeyRef.class,
+        "密钥引用");
+    assertFieldsCovered(
+        topologyProps.at("/model_routes/additionalProperties/items/properties"),
+        TopologyService.RouteCandidate.class,
+        "路由候选");
+    assertFieldsCovered(
+        topologyProps.at("/models/items/properties"), TopologyService.CapabilityDef.class, "能力目录");
+  }
+
+  /** 断言 schema 节点覆盖 DTO 全部字段(JSON 映射名);单独成方法以满足 PMD 断言数/复杂度限制。 */
+  private static void assertFieldsCovered(JsonNode schemaProperties, Class<?> dto, String label) {
+    for (RecordComponent component : dto.getRecordComponents()) {
+      String name = jsonName(component);
+      assertTrue(schemaProperties.has(name), label + " DTO 字段未入契约: " + name);
     }
+  }
+
+  private static String jsonName(RecordComponent component) {
+    JsonProperty property = component.getAccessor().getAnnotation(JsonProperty.class);
+    return property == null ? component.getName() : property.value();
   }
 }

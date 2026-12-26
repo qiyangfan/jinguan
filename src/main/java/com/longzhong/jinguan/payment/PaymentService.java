@@ -17,7 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PaymentService {
 
-  private static final String KEY_ORDER_ID = "orderId";
   private static final String ORDER_NOT_FOUND = "订单不存在: ";
 
   private final Map<String, PaymentProvider> providers;
@@ -48,7 +47,7 @@ public class PaymentService {
 
   /** 创建支付单并由服务端生成订单号。 */
   @Transactional
-  public Map<String, Object> createOrder(
+  public CreatedOrderView createOrder(
       String providerName, String subject, long amountCredits, String currency) {
     if (amountCredits <= 0) {
       throw new IllegalArgumentException("金额必须为正(credits)");
@@ -59,20 +58,12 @@ public class PaymentService {
     // 过期订单由扫描器单独计入 expiry.converged。
     metrics.countOnCommit(
         MetricNames.PAYMENT_ORDERS, MetricNames.TAG_EVENT, MetricNames.EVENT_CREATED);
-    return Map.of(
-        KEY_ORDER_ID,
-        orderId,
-        "provider",
-        providerName,
-        "amountCredits",
-        String.valueOf(amountCredits),
-        "payUrl",
-        created.payUrl());
+    return new CreatedOrderView(orderId, providerName, amountCredits, created.payUrl());
   }
 
   /** 处理已验签的渠道回调；过期订单拒绝入账，重复回调返回幂等结果。 */
   @Transactional
-  public Map<String, Object> handleCallback(
+  public CallbackResultView handleCallback(
       String providerName, String orderId, PaymentProvider.CallbackPayload payload) {
     PaymentProvider provider = provider(providerName);
     if (!provider.verifyCallback(orderId, payload)) {
@@ -97,29 +88,25 @@ public class PaymentService {
       if (MockOrderStatus.EXPIRED.equals(status)) {
         throw new OrderExpiredException(orderId);
       }
-      return Map.of(KEY_ORDER_ID, orderId, "status", status, "replayed", true);
+      return new CallbackResultView(orderId, status, true);
     }
     metrics.countOnCommit(
         MetricNames.PAYMENT_ORDERS, MetricNames.TAG_EVENT, MetricNames.EVENT_PAID);
     events.publishEvent(
         new PaymentPaidEvent(
             orderId, order.getSubject(), order.getAmountCredits(), order.getCurrency(), paidAt));
-    return Map.of(KEY_ORDER_ID, orderId, "status", MockOrderStatus.PAID, "replayed", false);
+    return new CallbackResultView(orderId, MockOrderStatus.PAID, false);
   }
 
   /** 查询本人订单；非本人订单返回 404。 */
   @Transactional(readOnly = true)
-  public Map<String, Object> query(String providerName, String orderId, String requesterSubject) {
+  public OrderQueryView query(String providerName, String orderId, String requesterSubject) {
     MockOrderEntity order = ownedOrder(orderId, requesterSubject);
-    return Map.of(
-        KEY_ORDER_ID,
+    return new OrderQueryView(
         orderId,
-        "providerStatus",
         provider(providerName).queryStatus(orderId),
-        "status",
         order.getStatus(),
-        "amountCredits",
-        String.valueOf(order.getAmountCredits()));
+        order.getAmountCredits());
   }
 
   /** 查询本人订单，新单在前。 */

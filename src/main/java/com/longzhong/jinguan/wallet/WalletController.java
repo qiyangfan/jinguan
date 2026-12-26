@@ -3,8 +3,9 @@ package com.longzhong.jinguan.wallet;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.audit.AuditResults;
 import com.longzhong.jinguan.common.LedgerRefs;
-import com.longzhong.jinguan.security.JwtService;
+import com.longzhong.jinguan.security.LoginUser;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
 import java.util.Map;
@@ -52,7 +53,7 @@ public class WalletController {
 
   /** 当前用户余额，单位为 credit（1 credit = 本币 10⁻⁹）。 */
   @GetMapping("/balance")
-  public Map<String, Object> balance(@AuthenticationPrincipal JwtService.LoginUser user) {
+  public Map<String, Object> balance(@AuthenticationPrincipal LoginUser user) {
     return Map.of(
         "subject",
         String.valueOf(user.subject()),
@@ -62,19 +63,23 @@ public class WalletController {
 
   /** 查询当前用户账本流水。 */
   @GetMapping("/entries")
-  public List<LedgerEntryEntity> entries(
-      @AuthenticationPrincipal JwtService.LoginUser user,
+  public List<LedgerEntryView> entries(
+      @AuthenticationPrincipal LoginUser user,
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "20") int size) {
-    return wallet.history(user.subject(), page, size).getContent();
+    return wallet.history(user.subject(), page, size).stream().map(LedgerEntryView::of).toList();
   }
 
-  /** 管理员手工入账并记录操作人。 */
+  /**
+   * 管理员手工入账并记录操作人。
+   *
+   * <p>审计口径——账本即审计:分录本身已落操作人/原因/备注(refId 可追溯),此处控制审计是给 管理台查询用的补充记录,与分录写入不在同一事务;极端情况下审计行可能缺失,但分录完整
+   * 可追,以 ledger_entries 为准。参见 AGENTS.md 账本纪律。
+   */
   @PostMapping("/admin/credit")
   @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<Map<String, Object>> credit(
-      @RequestBody @Validated CreditRequest req,
-      @AuthenticationPrincipal JwtService.LoginUser admin) {
+      @RequestBody @Validated CreditRequest req, @AuthenticationPrincipal LoginUser admin) {
     String refId = LedgerRefs.forManualTopup(req.refId());
     LedgerEntryEntity entry =
         wallet
@@ -94,7 +99,7 @@ public class WalletController {
         null,
         req.note(),
         manualSummary(req.subject(), req.amountCredits(), entry),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(
             Map.of(
@@ -104,12 +109,11 @@ public class WalletController {
                 String.valueOf(wallet.balance(req.subject()))));
   }
 
-  /** 管理员调账扣减，同样受余额与幂等约束，并记录操作人。 */
+  /** 管理员调账扣减，同样受余额与幂等约束；审计口径同 credit(账本即审计,控制审计为补充记录)。 */
   @PostMapping("/admin/debit")
   @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<Map<String, Object>> debit(
-      @RequestBody @Validated DebitRequest req,
-      @AuthenticationPrincipal JwtService.LoginUser admin) {
+      @RequestBody @Validated DebitRequest req, @AuthenticationPrincipal LoginUser admin) {
     String refId = LedgerRefs.forManualAdjust(req.refId());
     LedgerEntryEntity entry =
         wallet
@@ -129,7 +133,7 @@ public class WalletController {
         null,
         req.note(),
         manualSummary(req.subject(), -req.amountCredits(), entry),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(
             Map.of(

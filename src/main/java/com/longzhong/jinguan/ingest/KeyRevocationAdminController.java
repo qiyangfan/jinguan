@@ -1,6 +1,6 @@
 package com.longzhong.jinguan.ingest;
 
-import com.longzhong.jinguan.security.JwtService;
+import com.longzhong.jinguan.security.LoginUser;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.Map;
@@ -35,7 +35,7 @@ public class KeyRevocationAdminController {
   public ResponseEntity<Map<String, Object>> revoke(
       @PathVariable @NotBlank @Size(max = 64) String keyId,
       @RequestBody @Validated RevokeRequest req,
-      @AuthenticationPrincipal JwtService.LoginUser admin) {
+      @AuthenticationPrincipal LoginUser admin) {
     boolean replayed = revocations.revoke(keyId, req.reason(), admin.subject());
     if (replayed) {
       return ResponseEntity.ok(Map.of("keyId", keyId, "replayed", true));

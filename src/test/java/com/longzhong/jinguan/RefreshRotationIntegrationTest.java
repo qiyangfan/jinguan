@@ -2,7 +2,7 @@ package com.longzhong.jinguan;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-import com.longzhong.jinguan.security.JwtService;
+import com.longzhong.jinguan.security.LoginUser;
 import jakarta.servlet.http.Cookie;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -65,7 +65,7 @@ class RefreshRotationIntegrationTest extends RefreshTestSupport {
   @Test
   void unrecordedRefreshTokenIsRejected() throws Exception {
     String r1 = register("rot-u4");
-    JwtService.LoginUser info = jwtService.verifyRefresh(r1);
+    LoginUser info = jwtService.verifyRefresh(r1);
     // 绕过签发链路造一枚签名合法但未落库的 refresh:必须 fail-closed。
     String unrecorded = jwtService.issueRefresh(info.subject(), info.username(), info.role());
     Assertions.assertEquals(

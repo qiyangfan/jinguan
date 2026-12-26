@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jinguan.longzhong/contracts/key-revocations/v1",
+  "title": "key revocations v1 (jinguan -> muniu)",
+  "description": "吊销拉取管子:KeyRevocationQueryService.Snapshot 序列化形态,单调递增版本号 + 排序吊销名单。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "revoked"],
+  "properties": {
+    "version": {"type": "integer", "minimum": 0},
+    "revoked": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 256}
+    }
+  }
+}

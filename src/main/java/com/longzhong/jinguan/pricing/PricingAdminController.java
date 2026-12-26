@@ -1,6 +1,6 @@
 package com.longzhong.jinguan.pricing;
 
-import com.longzhong.jinguan.security.JwtService;
+import com.longzhong.jinguan.security.LoginUser;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -56,7 +56,7 @@ public class PricingAdminController {
   public void upsert(
       @PathVariable String alias,
       @RequestBody @Validated UpsertReq req,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     List<PricingService.TimeWindow> windows =
         req.timeWindows() == null
             ? List.of()
@@ -81,7 +81,7 @@ public class PricingAdminController {
   public void delete(
       @PathVariable String alias,
       @RequestBody @Validated DeleteReq req,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     pricing.delete(
         alias, new PricingService.DeleteCommand(req.reason(), actor.subject(), actor.role()));
   }

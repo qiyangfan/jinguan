@@ -1,6 +1,6 @@
 package com.longzhong.jinguan.catalog;
 
-import com.longzhong.jinguan.security.JwtService;
+import com.longzhong.jinguan.security.LoginUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.util.List;
@@ -57,8 +57,7 @@ public class CatalogAdminController {
 
   @PostMapping("/admin/catalog")
   public CatalogViews.CatalogEntryView create(
-      @Valid @RequestBody EntryCreate request,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @Valid @RequestBody EntryCreate request, @AuthenticationPrincipal LoginUser actor) {
     return catalog.create(
         request.entryKey(),
         request.botKey(),
@@ -79,7 +78,7 @@ public class CatalogAdminController {
   public CatalogViews.CatalogEntryView update(
       @PathVariable String id,
       @Valid @RequestBody EntryUpdate request,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     return catalog.update(
         id,
         inputOf(
@@ -98,7 +97,7 @@ public class CatalogAdminController {
   public CatalogViews.CatalogEntryView disable(
       @PathVariable String id,
       @Valid @RequestBody ReasonRequest request,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     return catalog.changeEnabled(id, false, request.reason(), actor.subject(), actor.role());
   }
 
@@ -106,7 +105,7 @@ public class CatalogAdminController {
   public CatalogViews.CatalogEntryView enable(
       @PathVariable String id,
       @Valid @RequestBody ReasonRequest request,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     return catalog.changeEnabled(id, true, request.reason(), actor.subject(), actor.role());
   }
 

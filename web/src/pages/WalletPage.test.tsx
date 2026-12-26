@@ -13,7 +13,6 @@ vi.mock("@/lib/auth-store", () => ({
 }));
 vi.mock("@/lib/wallet-api", () => ({
   adminCredit: vi.fn(),
-  adminDebit: vi.fn(),
   fetchBalance: vi.fn(),
   fetchEntries: vi.fn(),
 }));

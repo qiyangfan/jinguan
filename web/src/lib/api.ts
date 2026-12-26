@@ -81,6 +81,9 @@ const sessionMiddleware: Middleware = {
     headers.set("Authorization", `Bearer ${accessToken}`);
     const replay = await fetch(new Request(request, { headers }));
     if (replay.status === 401) clearAccessToken();
+    // 重放响应同样经过手动读取审计回执，与正常响应的记录时机一致。
+    const replayAuditId = replay.headers.get("X-Audit-Id");
+    if (replayAuditId) lastAuditId = replayAuditId;
     return replay;
   },
 };
@@ -101,6 +104,11 @@ const HTTP_MESSAGES: Record<number, string> = {
   504: "服务响应超时,请稍后重试",
 };
 
+/** 状态码统一提示;无映射时给出裸状态码兜底,供绕过 unwrap 的路径复用同一口径。 */
+export function httpErrorMessage(status: number): string {
+  return HTTP_MESSAGES[status] ?? `请求失败(HTTP ${status})`;
+}
+
 const CJK_RE = /[\u3400-\u4dbf\u4e00-\u9fff]/;
 
 /** 空或非中文 detail 使用状态码对应的提示。 */
@@ -110,7 +118,7 @@ function readableDetail(detail: unknown, fallback: string): string {
 }
 
 function toStatusError(resp: Response, body: unknown): Error & { status?: number; raw?: string } {
-  const fallback = HTTP_MESSAGES[resp.status] ?? `请求失败(HTTP ${resp.status})`;
+  const fallback = httpErrorMessage(resp.status);
   let detail: unknown;
   if (body && typeof body === "object" && "detail" in body) {
     detail = body.detail;

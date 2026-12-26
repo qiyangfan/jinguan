@@ -3,6 +3,7 @@ package com.longzhong.jinguan.registry;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.audit.AuditResults;
 import com.longzhong.jinguan.common.ForbiddenException;
 import com.longzhong.jinguan.common.NotFoundException;
 import com.longzhong.jinguan.serviceidentity.ServicePrincipal;
@@ -82,7 +83,7 @@ public class ServiceRegistryService {
             "version", request.version(),
             "capabilities", capabilities.size(),
             "adminCapabilities", adminCapabilities.size()),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     return serviceView(saved.getServiceId());
   }
 
@@ -137,7 +138,7 @@ public class ServiceRegistryService {
         null,
         "stale 保留期清理",
         Map.of("purged", candidates.size(), "cutoff", cutoff.toString()),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     return candidates.size();
   }
 

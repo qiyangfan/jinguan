@@ -3,6 +3,7 @@ package com.longzhong.jinguan.ingest;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.audit.AuditResults;
 import com.longzhong.jinguan.common.StrictJson;
 import com.longzhong.jinguan.serviceidentity.ServiceAuthService;
 import com.longzhong.jinguan.serviceidentity.ServicePrincipal;
@@ -70,7 +71,7 @@ public class UsageEventController {
           null,
           e.getMessage(),
           Map.of("events", inputs.size()),
-          "DENIED");
+          AuditResults.DENIED);
       throw e;
     }
   }

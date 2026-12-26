@@ -1,5 +1,8 @@
 package com.longzhong.jinguan.security;
 
+import com.longzhong.jinguan.audit.BreakGlassAudit;
+import com.longzhong.jinguan.audit.BreakGlassAuditRepository;
+import com.longzhong.jinguan.audit.BreakGlassIssuedEvent;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;

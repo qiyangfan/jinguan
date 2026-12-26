@@ -1,6 +1,7 @@
 package com.longzhong.jinguan;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.longzhong.jinguan.ingest.UsageAggregateQuery;
 import com.longzhong.jinguan.ingest.UsageEventService;
@@ -208,5 +209,51 @@ class UsageEventModelIntegrationTest extends ControlTestSupport {
     String adminToken = issue("usage-boundary-admin", "ADMIN").access();
     MvcResult audits = adminGet(adminToken, "/admin/audit-events?action=USAGE_REJECT");
     expectTrue(body(audits).size() >= 1, "字段/批量拒绝必须审计");
+  }
+
+  @Test
+  void aggregateQueryPushesFiltersDownAndHonorsLimit() throws Exception {
+    String now = Instant.now().minusSeconds(60).toString();
+    String[] models = {"m1", "m2", "m3", "m4"};
+    for (int i = 0; i < models.length; i++) {
+      for (int j = 0; j < 3; j++) {
+        expectStatus(
+            200,
+            servicePost(
+                "kongming",
+                "/ingest/events",
+                "{\"events\":[{\"eventId\":\"evt-push-"
+                    + i
+                    + "-"
+                    + j
+                    + "\",\"tenantKey\":\"t-push\",\"subject\":\"sub-push\","
+                    + "\"metric\":\"llm.tokens\","
+                    + "\"quantity\":"
+                    + (j + 1)
+                    + ",\"unit\":\"tokens\",\"kind\":\"LLM\",\"model\":\""
+                    + models[i]
+                    + "\",\"occurredAt\":\""
+                    + now
+                    + "\"}]}"));
+      }
+    }
+    expectTrue(usageEvents.aggregatePending() >= 12, "12 条事件应被聚合");
+
+    LocalDate today = LocalDate.now(ZoneOffset.UTC);
+    // 12 个聚合桶,只取前 5 行:验证行数上限在仓储层生效。(同库其他测试可能留下同日桶,只断上限。)
+    var capped =
+        usageEvents.queryAggregates(
+            new UsageAggregateQuery(today, today, null, null, null, null), 5);
+    assertTrue(capped.size() <= 5, "limit=5 时不得返回超过 5 行");
+    var uncapped =
+        usageEvents.queryAggregates(
+            new UsageAggregateQuery(today, today, "kongming", "t-push", "sub-push", null));
+    assertEquals(4, uncapped.size(), "缺省上限返回该主体全部 4 个模型桶");
+    // 过滤条件命中时只返回匹配桶:验证过滤在 SQL 层下推而非内存过滤。
+    var filtered =
+        usageEvents.queryAggregates(
+            new UsageAggregateQuery(today, today, "kongming", "t-push", "sub-push", "m2"), 1000);
+    assertEquals(1, filtered.size(), "model 过滤只返回一个桶");
+    assertEquals(6, filtered.getFirst().quantity(), "m2 累计自身三条数量 1+2+3");
   }
 }

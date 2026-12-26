@@ -3,8 +3,8 @@ package com.longzhong.jinguan.saga;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
-import com.longzhong.jinguan.command.CommandQueryService;
-import com.longzhong.jinguan.command.CommandService;
+import com.longzhong.jinguan.audit.AuditResults;
+import com.longzhong.jinguan.command.SagaCommandGateway;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,8 +27,7 @@ public class SagaService {
   private final SagaQueryService query;
   private final SagaAdminSteps adminSteps;
   private final SagaTransitions transitions;
-  private final CommandService commands;
-  private final CommandQueryService commandQueries;
+  private final SagaCommandGateway commands;
   private final SagaContextCodec codec;
   private final AuditRecorder recorder;
   private final SagaBlueprints blueprints;
@@ -39,8 +38,7 @@ public class SagaService {
       SagaQueryService query,
       SagaAdminSteps adminSteps,
       SagaTransitions transitions,
-      CommandService commands,
-      CommandQueryService commandQueries,
+      SagaCommandGateway commands,
       SagaContextCodec codec,
       AuditRecorder recorder,
       SagaBlueprints blueprints,
@@ -50,7 +48,6 @@ public class SagaService {
     this.adminSteps = adminSteps;
     this.transitions = transitions;
     this.commands = commands;
-    this.commandQueries = commandQueries;
     this.codec = codec;
     this.recorder = recorder;
     this.blueprints = blueprints;
@@ -99,7 +96,7 @@ public class SagaService {
         validated.tenantKey(),
         reason,
         Map.of("type", validated.type(), "idempotencyKey", key),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     return advance(saga.getId());
   }
 
@@ -172,7 +169,7 @@ public class SagaService {
   }
 
   private boolean submitServiceStep(ControlSagaEntity saga, SagaStepEntity step) {
-    CommandService.SubmitResult submit =
+    SagaCommandGateway.SubmitResult submit =
         commands.submit(
             SagaRules.serviceIdOf(step.getAction()),
             step.getAction(),
@@ -192,7 +189,7 @@ public class SagaService {
   }
 
   private boolean awaitServiceStep(ControlSagaEntity saga, SagaStepEntity step) {
-    CommandService.CommandView command = commandQueries.get(step.getCommandId());
+    SagaCommandGateway.CommandView command = commands.get(step.getCommandId());
     String status = command.status();
     if (SagaTransitions.COMPLETED.equals(status)) {
       tx.updateStep(step.getId(), SagaStepEntity::markSucceeded);
@@ -254,7 +251,7 @@ public class SagaService {
     String contextKey = SagaStatus.CONTEXT_COMPENSATION_PREFIX + step.getSeq();
     String compensationCommandId = (String) context.get(contextKey);
     if (compensationCommandId == null) {
-      CommandService.SubmitResult submit =
+      SagaCommandGateway.SubmitResult submit =
           commands.submit(
               SagaRules.serviceIdOf(step.getAction()),
               compensationAction,
@@ -272,7 +269,7 @@ public class SagaService {
           });
       return false;
     }
-    CommandService.CommandView command = commandQueries.get(compensationCommandId);
+    SagaCommandGateway.CommandView command = commands.get(compensationCommandId);
     if (SagaTransitions.COMPLETED.equals(command.status())) {
       tx.updateStep(step.getId(), SagaStepEntity::markCompensated);
       transitions.auditStep(saga, step, SagaTransitions.COMPENSATED);

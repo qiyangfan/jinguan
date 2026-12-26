@@ -3,6 +3,7 @@ package com.longzhong.jinguan.command;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.audit.AuditResults;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -96,7 +97,7 @@ public class CommandMaintenanceService {
             "purged", deletable.size(),
             "retainedForSaga", retainedForSaga,
             "cutoff", cutoff.toString()),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     return deletable.size();
   }
 }

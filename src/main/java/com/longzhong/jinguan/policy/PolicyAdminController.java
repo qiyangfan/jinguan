@@ -1,7 +1,7 @@
 package com.longzhong.jinguan.policy;
 
 import com.longzhong.jinguan.common.StrictJson;
-import com.longzhong.jinguan.security.JwtService;
+import com.longzhong.jinguan.security.LoginUser;
 import jakarta.validation.constraints.NotBlank;
 import java.util.List;
 import java.util.Set;
@@ -56,7 +56,7 @@ public class PolicyAdminController {
 
   @PostMapping("/admin/policies")
   public PolicyViews.PolicyPackageView create(
-      @RequestBody JsonNode body, @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @RequestBody JsonNode body, @AuthenticationPrincipal LoginUser actor) {
     StrictJson.requireOnly(body, CREATE_FIELDS);
     CreateRequest request = mapper.treeToValue(body, CreateRequest.class);
     return policies.create(
@@ -74,7 +74,7 @@ public class PolicyAdminController {
   public PolicyViews.PolicyPackageView activate(
       @PathVariable String id,
       @RequestBody JsonNode body,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     StrictJson.requireOnly(body, ACTIVATE_FIELDS);
     ActivateRequest request = mapper.treeToValue(body, ActivateRequest.class);
     return policies.activate(
@@ -90,7 +90,7 @@ public class PolicyAdminController {
   public PolicyViews.PolicyPackageView rollback(
       @PathVariable String id,
       @RequestBody JsonNode body,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     StrictJson.requireOnly(body, ROLLBACK_FIELDS);
     RollbackRequest request = mapper.treeToValue(body, RollbackRequest.class);
     return policies.rollback(

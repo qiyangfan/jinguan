@@ -30,7 +30,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     String header = request.getHeader("Authorization");
     if (header != null && header.startsWith("Bearer ")) {
       // refresh 凭证(typ=refresh)不得当作 Bearer 使用
-      JwtService.LoginUser user = jwtService.verifyAccess(header.substring(7));
+      LoginUser user = jwtService.verifyAccess(header.substring(7));
       if (user != null && SecurityContextHolder.getContext().getAuthentication() == null) {
         var auth =
             new UsernamePasswordAuthenticationToken(

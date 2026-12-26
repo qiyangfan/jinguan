@@ -1,5 +1,6 @@
 package com.longzhong.jinguan.oidc;
 
+import java.time.Duration;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -13,12 +14,16 @@ public record OidcProperties(
     String redirectUri,
     String postLogoutRedirectUri,
     String frontendSuccessUrl,
-    List<String> scopes) {
+    List<String> scopes,
+    Duration connectTimeoutMs,
+    Duration readTimeoutMs) {
 
   public OidcProperties {
     scopes =
         List.copyOf(
             scopes == null || scopes.isEmpty() ? List.of("openid", "profile", "email") : scopes);
     frontendSuccessUrl = frontendSuccessUrl == null ? "/" : frontendSuccessUrl;
+    connectTimeoutMs = connectTimeoutMs == null ? Duration.ofMillis(3000) : connectTimeoutMs;
+    readTimeoutMs = readTimeoutMs == null ? Duration.ofMillis(5000) : readTimeoutMs;
   }
 }

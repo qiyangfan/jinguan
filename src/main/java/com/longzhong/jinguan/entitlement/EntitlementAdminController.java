@@ -1,6 +1,6 @@
 package com.longzhong.jinguan.entitlement;
 
-import com.longzhong.jinguan.security.JwtService;
+import com.longzhong.jinguan.security.LoginUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -73,7 +73,7 @@ public class EntitlementAdminController {
 
   @PostMapping("/admin/plans")
   public EntitlementViews.PlanView create(
-      @Valid @RequestBody PlanCreate request, @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @Valid @RequestBody PlanCreate request, @AuthenticationPrincipal LoginUser actor) {
     return entitlement.create(
         request.planKey(),
         request.name(),
@@ -88,7 +88,7 @@ public class EntitlementAdminController {
   public EntitlementViews.PlanView update(
       @PathVariable String id,
       @Valid @RequestBody PlanUpdate request,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     return entitlement.update(
         id,
         request.name(),
@@ -103,7 +103,7 @@ public class EntitlementAdminController {
   public EntitlementViews.PlanView delete(
       @PathVariable String id,
       @Valid @RequestBody ReasonRequest request,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     return entitlement.delete(id, request.reason(), actor.subject(), actor.role());
   }
 
@@ -116,7 +116,7 @@ public class EntitlementAdminController {
   public EntitlementViews.BindingView bind(
       @PathVariable String tenantId,
       @Valid @RequestBody PlanBindRequest request,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     return entitlement.bind(
         tenantId, request.planKey(), request.reason(), actor.subject(), actor.role());
   }
@@ -125,7 +125,7 @@ public class EntitlementAdminController {
   public EntitlementViews.BindingView unbind(
       @PathVariable String tenantId,
       @Valid @RequestBody ReasonRequest request,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     return entitlement.unbind(tenantId, request.reason(), actor.subject(), actor.role());
   }
 

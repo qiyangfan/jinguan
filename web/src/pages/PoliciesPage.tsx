@@ -1,6 +1,6 @@
 /* 共享策略包：只拥有包引用/作用域/激活版本;规则体留在服务域。 */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ControlList, Feedback } from "@/components/control/control-list";
@@ -20,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { errorDetail } from "@/lib/api";
+import { useMutationFeedback } from "@/hooks/use-mutation-feedback";
 import {
   activatePolicy,
   createPolicy,
@@ -34,11 +34,9 @@ type Action =
   { kind: "activate"; policy: PolicyPackageView } | { kind: "rollback"; policy: PolicyPackageView };
 
 export default function PoliciesPage() {
-  const queryClient = useQueryClient();
   const policies = useQuery({ queryKey: ["control", "policies"], queryFn: fetchPolicies });
   const tenants = useQuery({ queryKey: ["control", "tenants"], queryFn: fetchTenants });
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const feedback = useMutationFeedback(["control", "policies"]);
   const [createOpen, setCreateOpen] = useState(false);
   const [action, setAction] = useState<Action | null>(null);
   const [draft, setDraft] = useState({
@@ -50,17 +48,6 @@ export default function PoliciesPage() {
     reason: "",
   });
   const [activation, setActivation] = useState({ rulesetVersion: "", reason: "" });
-
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["control", "policies"] });
-  const succeed = (message: string) => {
-    setError("");
-    setSuccess(message);
-    void invalidate();
-  };
-  const fail = (err: unknown) => {
-    setSuccess("");
-    setError(errorDetail(err));
-  };
 
   const create = useMutation({
     mutationFn: () =>
@@ -74,9 +61,9 @@ export default function PoliciesPage() {
       }),
     onSuccess: () => {
       setCreateOpen(false);
-      succeed("策略包已创建");
+      feedback.succeed("策略包已创建");
     },
-    onError: fail,
+    onError: feedback.fail,
   });
 
   const runAction = useMutation({
@@ -87,9 +74,9 @@ export default function PoliciesPage() {
     onSuccess: () => {
       setAction(null);
       setActivation({ rulesetVersion: "", reason: "" });
-      succeed("策略包已更新");
+      feedback.succeed("策略包已更新");
     },
-    onError: fail,
+    onError: feedback.fail,
   });
 
   return (
@@ -99,7 +86,7 @@ export default function PoliciesPage() {
         description="锦官只激活包引用;服务在自己的规则目录中解析规则体。"
         actions={<Button onClick={() => setCreateOpen(true)}>新建策略包</Button>}
       />
-      <Feedback error={error} success={success} />
+      <Feedback error={feedback.error} success={feedback.success} />
       <ControlList
         loading={policies.isLoading}
         error={policies.error}

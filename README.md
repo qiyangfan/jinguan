@@ -105,9 +105,12 @@ React 19 + Vite 8(Rolldown)+ TypeScript 6 + Tailwind 4 + openapi-fetch(类型化
   `127.0.0.1:8090`)。**裁决:当前单主机回环形态下不构成现实风险,本条不排期、不反复评审**;硬触发条件 =
   多主机/跨网段部署立项时,先落地采集面入口隔离或认证。
 - 集群化:per-user JVM 条带锁 → 账本行锁/分布式锁。
-- 工具链跟进(2026-10-18 upgrade-tech-stack 后存量):PG 18(待 Boot 管理 Flyway 对 18 的支持矩阵核验)、
-  TypeScript 7(待 7.1 稳定编程 API + typescript-eslint 完整适配,当前 6.0.3 桥接)、Node 26(2027 观察)、
-  Java 27(下一 LTS 周期)、openapi-typescript 对 TS 6 的 peer 声明(产物已实证无碍)。
+- 工具链跟进（2026-10-18 upgrade-tech-stack 后存量）：PG 18（待 Boot 管理 Flyway 对 18 的支持矩阵核验）、
+  TypeScript 7（待 7.1 稳定编程 API + typescript-eslint 完整适配，当前 6.0.3 桥接）、Node 26（2027 观察）、
+  Java 27（下一 LTS 周期）、openapi-typescript 对 TS 6 的 peer 声明（产物已实证无碍）。
+- 依赖大版本观望（2026-12-26 登记_minor/patch 已全量跟进，以下为有意不升的大版本）：TypeScript 7（上表）、
+  stylelint 18 / @testing-library/jest-dom 8（发布很新，等 patch 沉淀）、testcontainers-java 2.0.5
+  （x.0.0 系不稳定大版本，1.21.4 稳定）、json-schema-validator 3.0.9（x.0.0 系同上，1.5.6 稳定）。
 - 调度器线程池:两个 `@Scheduled` 任务(订单过期收敛 + 待结算恢复)共享 Spring Boot 默认单线程调度器,
   串行执行。积压场景下一轮恢复可长时间占住调度线程,拖慢过期扫描的及时性(资金正确性不受影响——
   过期有回调懒守门兜底)。两者出现互相拖延时,设 `spring.task.scheduling.pool.size: 2` 即解除。

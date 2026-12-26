@@ -29,13 +29,15 @@ test("列表在三档宽度与亮暗主题下保持适配", async ({ page }) => 
   const table = page.locator('[data-slot="table"]');
   const cards = page.locator('[data-slot="data-list-cards"]');
   const paymentCard = page.locator('[data-slot="data-list-cards"] [data-row-key="ord-responsive"]');
+  // 卡片视觉面在 MobileCard 根节点(行包裹层只承载 data-row-key),取色读直接子级。
+  const cardSurface = paymentCard.locator("> div").first();
   await expect(paymentCard).toBeVisible();
   const amountCardValue = paymentCard
     .locator("dl > div")
     .filter({ has: page.getByText("金额(元)", { exact: true }) })
     .locator("dd");
   await expect(amountCardValue).toHaveCSS("text-align", "left");
-  const lightCardColor = await paymentCard.evaluate(
+  const lightCardColor = await cardSurface.evaluate(
     (element) => getComputedStyle(element).backgroundColor,
   );
 
@@ -60,7 +62,7 @@ test("列表在三档宽度与亮暗主题下保持适配", async ({ page }) => 
   await page.setViewportSize({ width: 375, height: 900 });
   await page.getByRole("button", { name: "切换深浅主题" }).first().click();
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  const darkCardColor = await paymentCard.evaluate(
+  const darkCardColor = await cardSurface.evaluate(
     (element) => getComputedStyle(element).backgroundColor,
   );
   expect(darkCardColor).not.toBe(lightCardColor);

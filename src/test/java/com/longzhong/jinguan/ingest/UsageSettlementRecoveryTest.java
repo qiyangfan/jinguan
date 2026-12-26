@@ -284,7 +284,7 @@ class UsageSettlementRecoveryTest extends UsageSettlementTestSupport {
 
     // 支付回调在外层事务提交前入账。
     var order = payments.createOrder("mock", subject, 500, "CNY");
-    String orderId = (String) order.get("orderId");
+    String orderId = order.orderId();
     payments.handleCallback("mock", orderId, new CallbackPayload(orderId, "ref-x", "PAID", "sig"));
 
     var report = scheduler.recoverOnce();

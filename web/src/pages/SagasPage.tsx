@@ -1,6 +1,6 @@
 /* 跨域流程：启动租户开通、查看步骤与 pending/blocked，关闭阻塞流程。 */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ControlList, Feedback } from "@/components/control/control-list";
@@ -13,11 +13,11 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useMutationFeedback } from "@/hooks/use-mutation-feedback";
 import { errorDetail } from "@/lib/api";
 import { closeSaga, fetchSaga, fetchSagas, type SagaView, startSaga } from "@/lib/control-api";
 
 export default function SagasPage() {
-  const queryClient = useQueryClient();
   const sagas = useQuery({
     queryKey: ["control", "sagas"],
     queryFn: () => fetchSagas(),
@@ -29,8 +29,7 @@ export default function SagasPage() {
     queryFn: () => fetchSaga(selected ?? ""),
     enabled: Boolean(selected),
   });
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const feedback = useMutationFeedback(["control", "sagas"]);
   const [startOpen, setStartOpen] = useState(false);
   const [draft, setDraft] = useState({
     tenantKey: "",
@@ -40,17 +39,6 @@ export default function SagasPage() {
     idempotencyKey: "",
   });
   const [closing, setClosing] = useState<SagaView | null>(null);
-
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["control", "sagas"] });
-  const succeed = (message: string) => {
-    setError("");
-    setSuccess(message);
-    void invalidate();
-  };
-  const fail = (err: unknown) => {
-    setSuccess("");
-    setError(errorDetail(err));
-  };
 
   const start = useMutation({
     mutationFn: () =>
@@ -67,18 +55,18 @@ export default function SagasPage() {
       }),
     onSuccess: () => {
       setStartOpen(false);
-      succeed("流程已启动");
+      feedback.succeed("流程已启动");
     },
-    onError: fail,
+    onError: feedback.fail,
   });
 
   const close = useMutation({
     mutationFn: (reason: string) => closeSaga(closing?.id ?? "", reason),
     onSuccess: () => {
       setClosing(null);
-      succeed("流程已关闭");
+      feedback.succeed("流程已关闭");
     },
-    onError: fail,
+    onError: feedback.fail,
   });
 
   return (
@@ -88,7 +76,7 @@ export default function SagasPage() {
         description="管理步骤写管理数据，服务步骤发声明式命令;失败逆序补偿。"
         actions={<Button onClick={() => setStartOpen(true)}>开通租户</Button>}
       />
-      <Feedback error={error} success={success} />
+      <Feedback error={feedback.error} success={feedback.success} />
       <ControlList
         loading={sagas.isLoading}
         error={sagas.error}

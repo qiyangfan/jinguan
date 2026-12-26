@@ -7,5 +7,8 @@ public final class MockOrderStatus {
   public static final String PAID = "PAID";
   public static final String EXPIRED = "EXPIRED";
 
+  /** 订单不存在或渠道侧无该单;仅作查询应答,不是库内状态。 */
+  public static final String UNKNOWN = "UNKNOWN";
+
   private MockOrderStatus() {}
 }

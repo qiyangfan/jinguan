@@ -52,7 +52,7 @@ class PaymentExpiryTest {
 
   private static void login(String subject, String username) {
     var principal =
-        new com.longzhong.jinguan.security.JwtService.LoginUser(
+        new com.longzhong.jinguan.security.LoginUser(
             subject, username, "USER", UUID.randomUUID().toString(), Instant.now().plusSeconds(60));
     SecurityContextHolder.getContext()
         .setAuthentication(

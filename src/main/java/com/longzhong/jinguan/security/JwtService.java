@@ -1,6 +1,5 @@
 package com.longzhong.jinguan.security;
 
-import java.security.Principal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -139,19 +138,4 @@ public final class JwtService {
 
   /** 新签发的 refresh 票及其会话标识。 */
   public record RefreshTicket(String token, String jti, Instant expiresAt) {}
-
-  /** JWT 认证主体。 */
-  public record LoginUser(
-      String subject, String username, String role, String jti, Instant expiresAt)
-      implements Principal {
-
-    @Override
-    public String getName() {
-      return username;
-    }
-
-    public String authority() {
-      return "ROLE_" + role;
-    }
-  }
 }

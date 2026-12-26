@@ -5,6 +5,7 @@ import com.longzhong.jinguan.alerts.AlertTypes;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.audit.AuditResults;
 import com.longzhong.jinguan.common.DomainException;
 import com.longzhong.jinguan.common.ForbiddenException;
 import com.longzhong.jinguan.common.UnauthorizedException;
@@ -53,7 +54,7 @@ class ServiceAuthRejector {
         null,
         reason,
         summary,
-        "DENIED");
+        AuditResults.DENIED);
     alerts.raise(
         AlertTypes.AUTH_FAILURE,
         "WARNING",

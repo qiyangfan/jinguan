@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jinguan.longzhong/contracts/pricing-view/v1",
+  "title": "pricing envelope v1 (jinguan -> muniu)",
+  "description": "价目下发管子:PricingService.PricingEnvelope 序列化形态,字段与 muniu 侧逐一对齐。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pricing"],
+  "properties": {
+    "pricing": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["alias", "source", "currency", "input", "cached_input", "output", "timezone", "time_windows", "updated_at"],
+        "properties": {
+          "alias": {"type": "string", "minLength": 1, "maxLength": 128},
+          "source": {"type": "string", "minLength": 1, "maxLength": 64},
+          "currency": {"type": "string", "minLength": 1, "maxLength": 16},
+          "input": {"type": "string", "minLength": 1, "maxLength": 64},
+          "cached_input": {"type": "string", "minLength": 1, "maxLength": 64},
+          "output": {"type": "string", "minLength": 1, "maxLength": 64},
+          "timezone": {"type": ["string", "null"], "maxLength": 64},
+          "time_windows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["window", "multiplier"],
+              "properties": {
+                "window": {"type": "string", "minLength": 1, "maxLength": 32},
+                "multiplier": {"type": "string", "pattern": "^\\d+(\\.\\d{1,4})?$"}
+              }
+            }
+          },
+          "updated_at": {"type": "string", "format": "date-time"}
+        }
+      }
+    }
+  }
+}

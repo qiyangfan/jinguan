@@ -3,12 +3,16 @@ package com.longzhong.jinguan.tenant;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.audit.AuditResults;
 import com.longzhong.jinguan.common.ConflictException;
 import com.longzhong.jinguan.common.NotFoundException;
 import com.longzhong.jinguan.controlversion.ControlVersionService;
 import java.util.Map;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 租户/成员/粗角色写侧:每次变更递增快照版本并审计。 */
 @SuppressWarnings("PMD.UseObjectForClearerAPI") // 写用例参数均为独立必填字段,容器对象只增样板
@@ -16,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TenantService {
 
   private static final String TENANT_TARGET = "tenant";
-  private static final String RESULT_SUCCESS = "SUCCESS";
+  private static final String RESULT_SUCCESS = AuditResults.SUCCESS;
   private static final String MAP_VERSION = "version";
 
   private final TenantRepository tenants;
@@ -24,18 +28,22 @@ public class TenantService {
   private final TenantQueryService queries;
   private final ControlVersionService versions;
   private final AuditRecorder recorder;
+  private final TransactionTemplate requiresNew;
 
   public TenantService(
       TenantRepository tenants,
       TenantMemberRepository members,
       TenantQueryService queries,
       ControlVersionService versions,
-      AuditRecorder recorder) {
+      AuditRecorder recorder,
+      PlatformTransactionManager transactionManager) {
     this.tenants = tenants;
     this.members = members;
     this.queries = queries;
     this.versions = versions;
     this.recorder = recorder;
+    this.requiresNew = new TransactionTemplate(transactionManager);
+    this.requiresNew.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
   }
 
   @Transactional
@@ -47,7 +55,17 @@ public class TenantService {
     if (tenants.existsByTenantKey(tenantKey)) {
       throw new ConflictException("tenant_key 已存在: " + tenantKey);
     }
-    TenantEntity tenant = tenants.save(TenantEntity.create(tenantKey, normalizedName));
+    TenantEntity tenant;
+    try {
+      tenant = tenants.saveAndFlush(TenantEntity.create(tenantKey, normalizedName));
+    } catch (DataIntegrityViolationException e) {
+      // 并发同 key:唯一索引兜底;重读胜方确认后按冲突拒绝,而非裸抛 500。
+      Boolean winnerExists = requiresNew.execute(status -> tenants.existsByTenantKey(tenantKey));
+      if (!Boolean.TRUE.equals(winnerExists)) {
+        throw e; // 重读无胜方,完整性错误并非唯一键竞争。
+      }
+      throw new ConflictException("tenant_key 已存在: " + tenantKey, e);
+    }
     long version = versions.bump();
     recorder.record(
         AuditActor.user(actorSubject, actorRole),
@@ -188,7 +206,7 @@ public class TenantService {
     long version = versions.bump();
     recorder.record(
         AuditActor.user(actorSubject, actorRole),
-        AuditActions.TENANT_MEMBER_DISABLE,
+        enabled ? AuditActions.TENANT_MEMBER_ENABLE : AuditActions.TENANT_MEMBER_DISABLE,
         "tenant-member",
         tenantId + "/" + subject,
         tenant.getTenantKey(),

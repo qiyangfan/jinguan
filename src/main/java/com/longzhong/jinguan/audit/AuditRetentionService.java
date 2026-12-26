@@ -22,7 +22,12 @@ public class AuditRetentionService {
     this.recorder = recorder;
   }
 
-  /** 归档并清理早于 cutoff 的在线审计;返回 {archived, purged}。 */
+  /**
+   * 归档并清理早于 cutoff 的在线审计;返回 {archived, purged}。
+   *
+   * <p>列名漂移防线:archive 表与在线表的列序一致,SELECT 用列清单而非 SELECT *; 两侧表结构由 {@code
+   * ControlAuditArchiveSchemaTest} 锁死——在线表加列而归档 SQL 未同步时, 该测试先于运行期失败。
+   */
   @Transactional
   public Map<String, Integer> archiveAndPurge(Instant cutoff) {
     int archived =
@@ -50,7 +55,7 @@ public class AuditRetentionService {
           null,
           "保留期归档清理",
           Map.of("archived", archived, "purged", purged, "cutoff", cutoff.toString()),
-          "SUCCESS");
+          AuditResults.SUCCESS);
     }
     return Map.of("archived", archived, "purged", purged);
   }

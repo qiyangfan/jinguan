@@ -1,4 +1,4 @@
-package com.longzhong.jinguan.security;
+package com.longzhong.jinguan.audit;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -31,7 +31,8 @@ public class BreakGlassAudit {
 
   protected BreakGlassAudit() {} // JPA
 
-  BreakGlassAudit(String subject, String sourceIp, Instant issuedAt, Instant expiresAt) {
+  /** 签发工厂:security 域在破窗开启时写入,审计归 security 之外的 audit 域所有。 */
+  public BreakGlassAudit(String subject, String sourceIp, Instant issuedAt, Instant expiresAt) {
     this.subject = subject;
     this.sourceIp = sourceIp;
     this.issuedAt = issuedAt;

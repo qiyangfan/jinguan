@@ -1,13 +1,15 @@
 package com.longzhong.jinguan.alerts;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.core.annotation.Order;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
 
 /** 邮件通道:独立认证来自 spring.mail 配置;未配置邮件服务器时不可用。 */
 @Component
-public class EmailAlertChannel {
+@Order(2)
+public class EmailAlertChannel implements AlertDeliveryScheduler.AlertChannel {
 
   private final AlertProperties properties;
   private final ObjectProvider<JavaMailSender> mailSender;
@@ -17,11 +19,18 @@ public class EmailAlertChannel {
     this.mailSender = mailSender;
   }
 
+  @Override
+  public String name() {
+    return "email";
+  }
+
+  @Override
   public boolean enabled() {
     return properties.emailConfigured();
   }
 
-  void deliver(AlertEventEntity event) {
+  @Override
+  public void deliver(AlertEventEntity event) {
     JavaMailSender sender = mailSender.getIfAvailable();
     if (sender == null) {
       throw new IllegalStateException("邮件通道已启用但未配置 spring.mail.host");

@@ -69,6 +69,24 @@
       "sha256": "615aea257fe01fc223a33327027533a2c6319fe050786ac5665d34113afc9336"
     },
     {
+      "name": "key-revocations",
+      "file": "key-revocations.schema.json",
+      "version": "v1",
+      "sha256": "eb36ba230ce956066c700141ffef13d7adaa42042a84b081f5ae3aab9e2cbe6b"
+    },
+    {
+      "name": "pricing-view",
+      "file": "pricing-view.schema.json",
+      "version": "v1",
+      "sha256": "f9d756115b28b2b7de4dacbfc4ce9349b9575e3ae3529ba61955b7cc86d769fd"
+    },
+    {
+      "name": "topology-payload",
+      "file": "topology-payload.schema.json",
+      "version": "v1",
+      "sha256": "14167d9de813170d65441e69289b00be0c3faca2b7b7e83e710f57da0f6d3cb9"
+    },
+    {
       "name": "service-heartbeat",
       "file": "service-heartbeat.schema.json",
       "version": "v1",

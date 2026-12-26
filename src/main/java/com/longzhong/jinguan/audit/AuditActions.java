@@ -10,6 +10,7 @@ public final class AuditActions {
   public static final String TENANT_MEMBER_ADD = "TENANT_MEMBER_ADD";
   public static final String TENANT_MEMBER_UPDATE = "TENANT_MEMBER_UPDATE";
   public static final String TENANT_MEMBER_DISABLE = "TENANT_MEMBER_DISABLE";
+  public static final String TENANT_MEMBER_ENABLE = "TENANT_MEMBER_ENABLE";
   public static final String PLAN_CREATE = "PLAN_CREATE";
   public static final String PLAN_UPDATE = "PLAN_UPDATE";
   public static final String PLAN_DELETE = "PLAN_DELETE";

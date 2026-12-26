@@ -1,10 +1,9 @@
 package com.longzhong.jinguan.payment;
 
-import com.longzhong.jinguan.security.JwtService;
+import com.longzhong.jinguan.security.LoginUser;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
-import java.util.Map;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,16 +32,15 @@ public class PaymentController {
 
   /** 当前用户创建支付单。 */
   @PostMapping("/orders")
-  public Map<String, Object> create(
-      @AuthenticationPrincipal JwtService.LoginUser user,
-      @RequestBody @Validated CreateRequest req) {
+  public CreatedOrderView create(
+      @AuthenticationPrincipal LoginUser user, @RequestBody @Validated CreateRequest req) {
     return payments.createOrder(
         req.provider(), user.subject(), req.amountCredits(), req.currency());
   }
 
   /** 模拟收银台确认支付。 */
   @PostMapping("/mock/{orderId}/pay")
-  public Map<String, Object> mockPay(@PathVariable String orderId) {
+  public CallbackResultView mockPay(@PathVariable String orderId) {
     return payments.handleCallback(
         MockPaymentProvider.PROVIDER_NAME,
         orderId,
@@ -51,17 +49,17 @@ public class PaymentController {
 
   /** 分页查询当前用户的订单。 */
   @GetMapping("/orders")
-  public List<MockOrderEntity> orders(
-      @AuthenticationPrincipal JwtService.LoginUser user,
+  public List<MockOrderView> orders(
+      @AuthenticationPrincipal LoginUser user,
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "20") int size) {
-    return payments.list(user.subject(), page, size).getContent();
+    return payments.list(user.subject(), page, size).stream().map(MockOrderView::of).toList();
   }
 
   /** 查询本人订单；非本人订单返回 404。 */
   @GetMapping("/orders/{orderId}")
-  public Map<String, Object> query(
-      @AuthenticationPrincipal JwtService.LoginUser user, @PathVariable String orderId) {
+  public OrderQueryView query(
+      @AuthenticationPrincipal LoginUser user, @PathVariable String orderId) {
     return payments.query(MockPaymentProvider.PROVIDER_NAME, orderId, user.subject());
   }
 }

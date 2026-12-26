@@ -1,7 +1,6 @@
 package com.longzhong.jinguan.audit;
 
 import com.longzhong.jinguan.lease.LeaseService;
-import com.longzhong.jinguan.security.BreakGlassAuditRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;

@@ -1,13 +1,13 @@
 /* 租户与成员目录：读写共享控制数据，写操作要求原因并经审计。 */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ControlList, Feedback } from "@/components/control/control-list";
 import { EntityCard } from "@/components/control/entity-card";
 import { FormSheet } from "@/components/control/form-sheet";
 import { ReasonActionDialog } from "@/components/control/reason-action-dialog";
-import { TENANT_STATUS } from "@/components/control/status-meta";
+import { ENABLE_DISABLE } from "@/components/control/status-meta";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { errorDetail } from "@/lib/api";
+import { useMutationFeedback } from "@/hooks/use-mutation-feedback";
 import {
   addMember,
   changeMemberEnabled,
@@ -41,14 +41,12 @@ type TenantAction =
   | { kind: "member-role"; tenant: TenantView; subject: string; role: string };
 
 export default function TenantsPage() {
-  const queryClient = useQueryClient();
   const tenants = useQuery({ queryKey: ["control", "tenants"], queryFn: fetchTenants });
   const consoleConfig = useQuery({
     queryKey: ["control", "console-config"],
     queryFn: fetchConsoleConfig,
   });
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const feedback = useMutationFeedback(["control", "tenants"]);
   const [createOpen, setCreateOpen] = useState(false);
   const [memberFor, setMemberFor] = useState<TenantView | null>(null);
   const [action, setAction] = useState<TenantAction | null>(null);
@@ -58,25 +56,14 @@ export default function TenantsPage() {
   const [memberDraft, setMemberDraft] = useState({ subject: "", role: "MEMBER", reason: "" });
   const [roleDraft, setRoleDraft] = useState<Record<string, string>>({});
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["control", "tenants"] });
-  const succeed = (message: string) => {
-    setError("");
-    setSuccess(message);
-    void invalidate();
-  };
-  const fail = (err: unknown) => {
-    setSuccess("");
-    setError(errorDetail(err));
-  };
-
   const create = useMutation({
     mutationFn: () => createTenant(draft),
     onSuccess: () => {
       setCreateOpen(false);
       setDraft({ tenantKey: "", name: "", reason: "" });
-      succeed("租户已创建");
+      feedback.succeed("租户已创建");
     },
-    onError: fail,
+    onError: feedback.fail,
   });
 
   const add = useMutation({
@@ -88,9 +75,9 @@ export default function TenantsPage() {
       }),
     onSuccess: () => {
       setMemberDraft({ subject: "", role: "MEMBER", reason: "" });
-      succeed("成员已加入");
+      feedback.succeed("成员已加入");
     },
-    onError: fail,
+    onError: feedback.fail,
   });
 
   const rename = useMutation({
@@ -101,9 +88,9 @@ export default function TenantsPage() {
     onSuccess: () => {
       setRenameTenant(null);
       setRenameDraft({ name: "", reason: "" });
-      succeed("租户已更新");
+      feedback.succeed("租户已更新");
     },
-    onError: fail,
+    onError: feedback.fail,
   });
 
   const runAction = useMutation({
@@ -130,9 +117,9 @@ export default function TenantsPage() {
     },
     onSuccess: () => {
       setAction(null);
-      succeed("变更已生效");
+      feedback.succeed("变更已生效");
     },
-    onError: fail,
+    onError: feedback.fail,
   });
 
   const memberTenant = tenants.data?.find((tenant) => tenant.id === memberFor?.id);
@@ -149,7 +136,7 @@ export default function TenantsPage() {
           </Button>
         }
       />
-      <Feedback error={error} success={success} />
+      <Feedback error={feedback.error} success={feedback.success} />
       <ControlList
         loading={tenants.isLoading}
         error={tenants.error}
@@ -170,7 +157,7 @@ export default function TenantsPage() {
                 key={tenant.id}
                 title={tenant.name}
                 subtitle={tenant.tenantKey}
-                badge={<StatusBadge meta={TENANT_STATUS} value={tenant.status} />}
+                badge={<StatusBadge meta={ENABLE_DISABLE} value={tenant.status} />}
                 rows={[
                   { label: "成员", value: `${tenant.members?.length ?? 0} 人` },
                   {
@@ -331,7 +318,7 @@ export default function TenantsPage() {
                 <div key={member.subject} className="grid gap-2 rounded-md border p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="min-w-0 truncate font-medium">{member.subject}</span>
-                    <StatusBadge meta={TENANT_STATUS} value={member.status} />
+                    <StatusBadge meta={ENABLE_DISABLE} value={member.status} />
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Select

@@ -43,7 +43,7 @@ public class TenantMemberEntity {
     entity.tenantId = tenantId;
     entity.subject = subject;
     entity.role = role;
-    entity.status = "ACTIVE";
+    entity.status = TenantStatus.ACTIVE;
     entity.createdAt = Instant.now();
     entity.updatedAt = entity.createdAt;
     return entity;
@@ -60,7 +60,7 @@ public class TenantMemberEntity {
   }
 
   void enable() {
-    this.status = "ACTIVE";
+    this.status = TenantStatus.ACTIVE;
     this.updatedAt = Instant.now();
   }
 

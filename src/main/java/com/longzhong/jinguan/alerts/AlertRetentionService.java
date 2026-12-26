@@ -3,6 +3,7 @@ package com.longzhong.jinguan.alerts;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.audit.AuditResults;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -24,8 +25,7 @@ public class AlertRetentionService {
   @Transactional
   public int purgeTerminal(Instant cutoff) {
     List<AlertEventEntity> expired =
-        repository.findByStatusInAndCreatedAtBefore(
-            List.of("DELIVERED", "FAILED", "ACKED"), cutoff);
+        repository.findByStatusInAndCreatedAtBefore(AlertStatus.TERMINAL, cutoff);
     if (expired.isEmpty()) {
       return 0;
     }
@@ -38,7 +38,7 @@ public class AlertRetentionService {
         null,
         "告警记录保留期清理",
         Map.of("purged", expired.size(), "cutoff", cutoff.toString()),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     return expired.size();
   }
 }

@@ -3,6 +3,7 @@ package com.longzhong.jinguan.ingest;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.audit.AuditResults;
 import com.longzhong.jinguan.common.ForbiddenException;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -84,7 +85,7 @@ public class UsageEventService {
         null,
         null,
         Map.of("received", received, "accepted", accepted, "replayed", replayed),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     return new BatchResult(received, accepted, replayed);
   }
 
@@ -128,7 +129,7 @@ public class UsageEventService {
         null,
         null,
         Map.of("aggregatedEvents", pending.size(), "groups", groups.size()),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     return pending.size();
   }
 
@@ -158,14 +159,13 @@ public class UsageEventService {
     }
   }
 
-  /** 只清理已聚合事件;未聚合事件保留。 */
+  /** 只清理已聚合事件;未聚合事件保留。按主键分批删除,避免一次性载入全部过期实体。 */
   @Transactional
   public int purgeAggregated(Instant cutoff) {
-    List<UsageEventEntity> expired = events.findByAggregatedAtIsNotNullAndOccurredAtBefore(cutoff);
-    if (expired.isEmpty()) {
+    int purged = events.deleteAggregatedBefore(cutoff);
+    if (purged == 0) {
       return 0;
     }
-    events.deleteAll(expired);
     recorder.record(
         AuditActor.system(),
         AuditActions.USAGE_PURGE,
@@ -173,28 +173,38 @@ public class UsageEventService {
         null,
         null,
         "已聚合原始事件保留期清理",
-        Map.of("purged", expired.size(), "cutoff", cutoff.toString()),
-        "SUCCESS");
-    return expired.size();
+        Map.of("purged", purged, "cutoff", cutoff.toString()),
+        AuditResults.SUCCESS);
+    return purged;
   }
+
+  /** 聚合查询行数上限:接口缺省 1000 行,请求显式超过 5000 行时拒绝,防止全表拉取。 */
+  public static final int AGGREGATE_DEFAULT_LIMIT = 1000;
+
+  public static final int AGGREGATE_MAX_LIMIT = 5000;
 
   @Transactional(readOnly = true)
   public List<AggregateView> queryAggregates(UsageAggregateQuery query) {
-    return dailyAggregates.findByDayBetweenOrderByDayAscSourceAsc(query.from(), query.to()).stream()
-        .filter(a ->
-            query.source() == null
-                || query.source().isBlank()
-                || query.source().equals(a.getSource()))
-        .filter(a ->
-            query.tenant() == null
-                || query.tenant().isBlank()
-                || query.tenant().equals(a.getTenantKey()))
-        .filter(a ->
-            query.subject() == null
-                || query.subject().isBlank()
-                || query.subject().equals(a.getSubject()))
-        .filter(a ->
-            query.model() == null || query.model().isBlank() || query.model().equals(a.getModel()))
+    return queryAggregates(query, AGGREGATE_DEFAULT_LIMIT);
+  }
+
+  /** 维度过载查询:过滤与行数上限在数据库层完成;空白维度视为不过滤,limit 超 5000 拒绝。 */
+  @Transactional(readOnly = true)
+  public List<AggregateView> queryAggregates(UsageAggregateQuery query, int limit) {
+    if (limit <= 0 || limit > AGGREGATE_MAX_LIMIT) {
+      throw new IllegalArgumentException(
+          "limit 必须在 1..%d 之间: %d".formatted(AGGREGATE_MAX_LIMIT, limit));
+    }
+    return dailyAggregates
+        .queryFiltered(
+            query.from(),
+            query.to(),
+            normalize(query.source()),
+            normalize(query.tenant()),
+            normalize(query.subject()),
+            normalize(query.model()),
+            Limit.of(limit))
+        .stream()
         .map(a ->
             new AggregateView(
                 a.getSource(),
@@ -205,6 +215,11 @@ public class UsageEventService {
                 a.getDay(),
                 a.getQuantity()))
         .toList();
+  }
+
+  /** 查询维度归一化:空白串按不过滤处理,避免 SQL 空串与 NULL 语义差异外泄到仓储层。 */
+  private static String normalize(String value) {
+    return value == null || value.isBlank() ? null : value;
   }
 
   /** 健康通道的服务绑定校验:健康事件只能来自所属服务。 */

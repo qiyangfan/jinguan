@@ -1,6 +1,13 @@
 /* 控制面 API：租户/套餐/策略/目录/服务/命令/saga/审计/告警;JsonNode 端点用宽松体发送。 */
 
-import { clearAccessToken, client, getAccessToken, refreshSession, unwrap } from "./api";
+import {
+  clearAccessToken,
+  client,
+  getAccessToken,
+  httpErrorMessage,
+  refreshSession,
+  unwrap,
+} from "./api";
 
 export interface MemberView {
   subject: string;
@@ -191,6 +198,18 @@ export function fetchConsoleConfig(): Promise<ConsoleConfigView> {
   return unwrap<ConsoleConfigView>(client.GET("/admin/console-config"));
 }
 
+/**
+ * 宽松载荷收口:这批写端点的后端按 JsonNode 接收请求体、没有可校验的契约 schema,
+ * 生成的 openapi 请求体类型无法与手写载荷精确匹配,故集中在此放宽(内部仅此一处 cast),
+ * 调用点不再散写 as never;新增同类 JsonNode 端点也应走此函数。
+ */
+function sendLoose<T>(
+  send: (body: never) => Promise<{ data?: unknown; error?: unknown; response: Response }>,
+  body: unknown,
+): Promise<T> {
+  return unwrap<T>(send(body as never));
+}
+
 export function createTenant(input: {
   tenantKey: string;
   name: string;
@@ -334,7 +353,7 @@ export function createPolicy(input: {
   rulesetVersion?: string | undefined;
   reason: string;
 }): Promise<PolicyPackageView> {
-  return unwrap<PolicyPackageView>(client.POST("/admin/policies", { body: input as never }));
+  return sendLoose<PolicyPackageView>((body) => client.POST("/admin/policies", { body }), input);
 }
 
 export function activatePolicy(
@@ -342,20 +361,16 @@ export function activatePolicy(
   rulesetVersion: string,
   reason: string,
 ): Promise<PolicyPackageView> {
-  return unwrap<PolicyPackageView>(
-    client.POST("/admin/policies/{id}/activate", {
-      params: { path: { id } },
-      body: { rulesetVersion, reason, confirm: true } as never,
-    }),
+  return sendLoose<PolicyPackageView>(
+    (body) => client.POST("/admin/policies/{id}/activate", { params: { path: { id } }, body }),
+    { rulesetVersion, reason, confirm: true },
   );
 }
 
 export function rollbackPolicy(id: string, reason: string): Promise<PolicyPackageView> {
-  return unwrap<PolicyPackageView>(
-    client.POST("/admin/policies/{id}/rollback", {
-      params: { path: { id } },
-      body: { reason, confirm: true } as never,
-    }),
+  return sendLoose<PolicyPackageView>(
+    (body) => client.POST("/admin/policies/{id}/rollback", { params: { path: { id } }, body }),
+    { reason, confirm: true },
   );
 }
 
@@ -375,7 +390,7 @@ export function createCatalogEntry(input: {
   featured: boolean;
   reason: string;
 }): Promise<CatalogEntryView> {
-  return unwrap<CatalogEntryView>(client.POST("/admin/catalog", { body: input as never }));
+  return sendLoose<CatalogEntryView>((body) => client.POST("/admin/catalog", { body }), input);
 }
 
 export function updateCatalogEntry(
@@ -390,8 +405,9 @@ export function updateCatalogEntry(
     reason: string;
   },
 ): Promise<CatalogEntryView> {
-  return unwrap<CatalogEntryView>(
-    client.PUT("/admin/catalog/{id}", { params: { path: { id } }, body: input as never }),
+  return sendLoose<CatalogEntryView>(
+    (body) => client.PUT("/admin/catalog/{id}", { params: { path: { id } }, body }),
+    input,
   );
 }
 
@@ -438,7 +454,7 @@ export function submitCommand(input: {
   reason: string;
   idempotencyKey?: string | undefined;
 }): Promise<CommandView> {
-  return unwrap<CommandView>(client.POST("/admin/commands", { body: input as never }));
+  return sendLoose<CommandView>((body) => client.POST("/admin/commands", { body }), input);
 }
 
 export function fetchSagas(status?: string): Promise<SagaView[]> {
@@ -458,15 +474,13 @@ export function startSaga(input: {
   reason: string;
   confirm: boolean;
 }): Promise<SagaView> {
-  return unwrap<SagaView>(client.POST("/admin/sagas", { body: input as never }));
+  return sendLoose<SagaView>((body) => client.POST("/admin/sagas", { body }), input);
 }
 
 export function closeSaga(id: string, reason: string): Promise<SagaView> {
-  return unwrap<SagaView>(
-    client.POST("/admin/sagas/{id}/close", {
-      params: { path: { id } },
-      body: { reason } as never,
-    }),
+  return sendLoose<SagaView>(
+    (body) => client.POST("/admin/sagas/{id}/close", { params: { path: { id } }, body }),
+    { reason },
   );
 }
 
@@ -504,6 +518,13 @@ export function ackAlert(id: string): Promise<void> {
   return unwrap<void>(client.POST("/admin/alerts/{id}/ack", { params: { path: { id } } }));
 }
 
+/**
+ * 与 api.ts middleware 的 401 处理等价性说明:
+ * 两者都是「401 → 单飞续期 refreshSession() → 换新 token 重试一次 → 仍 401 则 clearAccessToken()」。
+ * 差异仅两点:1) middleware 走 openapi client 并在重放响应里补记 X-Audit-Id,下载是裸 fetch、
+ * 无审计回执可记(下载端点不返回该头);2) middleware 重放时替换 Headers 保留其余请求头,
+ * 下载每次重建仅有 Authorization 的头(下载请求本就只带会话头,行为一致)。
+ */
 /** 带会话头的文件下载;401 时单飞续期后重试一次。 */
 async function download(path: string, filename: string): Promise<void> {
   const attempt = async (): Promise<Response> =>
@@ -520,7 +541,8 @@ async function download(path: string, filename: string): Promise<void> {
     }
   }
   if (!response.ok) {
-    throw new Error(`下载失败(HTTP ${response.status})`);
+    // 与 api.ts middleware 同口径:状态码统一转译,不再使用下载专属文案。
+    throw new Error(httpErrorMessage(response.status));
   }
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);

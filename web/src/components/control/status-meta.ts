@@ -1,12 +1,9 @@
 import type { StatusMeta } from "@/components/status-badge";
 
 /** 控制台各域状态标签;未知值回退显示原码。 */
-export const TENANT_STATUS: StatusMeta = {
-  ACTIVE: { label: "启用", variant: "success" },
-  DISABLED: { label: "停用", variant: "destructive" },
-};
 
-export const PLAN_STATUS: StatusMeta = {
+/** 租户/套餐等共用的启用/停用两态。 */
+export const ENABLE_DISABLE: StatusMeta = {
   ACTIVE: { label: "启用", variant: "success" },
   DISABLED: { label: "停用", variant: "destructive" },
 };
@@ -56,11 +53,4 @@ export const AUDIT_RESULT: StatusMeta = {
   SUCCESS: { label: "成功", variant: "success" },
   FAILED: { label: "失败", variant: "destructive" },
   DENIED: { label: "拒绝", variant: "warning" },
-};
-
-export const ALERT_STATUS: StatusMeta = {
-  PENDING: { label: "待投递", variant: "secondary" },
-  DELIVERED: { label: "已投递", variant: "success" },
-  FAILED: { label: "投递失败", variant: "destructive" },
-  ACKED: { label: "已确认", variant: "outline" },
 };

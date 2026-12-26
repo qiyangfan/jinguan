@@ -159,8 +159,10 @@ public class WalletService {
             return tx.execute(status -> {
               EntryResult result =
                   writer.insertOrReplay(subject, amount, reason, refId, note, operatorSubject);
-              // 与入账同事务清除停服，避免充值成功后账号仍被停用。
-              suspension.clearIfSuspended(subject);
+              // 与入账同事务清除停服，避免充值成功后账号仍被停用；重放未入新资金，不清停服。
+              if (!result.replayed()) {
+                suspension.clearIfSuspended(subject);
+              }
               return result;
             });
           } catch (DataIntegrityViolationException e) {

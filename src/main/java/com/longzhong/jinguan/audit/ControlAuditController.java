@@ -1,6 +1,6 @@
 package com.longzhong.jinguan.audit;
 
-import com.longzhong.jinguan.security.JwtService;
+import java.security.Principal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -53,11 +53,12 @@ public class ControlAuditController {
       @RequestParam(required = false) String result,
       @RequestParam(required = false) Instant from,
       @RequestParam(required = false) Instant to,
-      @AuthenticationPrincipal JwtService.LoginUser actorPrincipal) {
+      @AuthenticationPrincipal Principal actorPrincipal) {
     var filter = new ControlAuditQueryService.Filter(actor, action, targetType, result, from, to);
     String csv = query.exportCsv(filter);
+    // 导出审计的主体用 JDK Principal 抽象,不依赖 security 实现;行为与其他控制器一致。
     recorder.record(
-        AuditActor.user(actorPrincipal.subject(), actorPrincipal.role()),
+        AuditActor.user(actorPrincipal.getName(), "ADMIN"),
         AuditActions.AUDIT_EXPORT,
         "control_audit",
         null,
@@ -68,7 +69,7 @@ public class ControlAuditController {
             "action", action == null ? "" : action,
             "targetType", targetType == null ? "" : targetType,
             "result", result == null ? "" : result),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     return ResponseEntity.ok()
         .contentType(MediaType.parseMediaType("text/csv"))
         .header("Content-Disposition", "attachment; filename=\"control-audit.csv\"")

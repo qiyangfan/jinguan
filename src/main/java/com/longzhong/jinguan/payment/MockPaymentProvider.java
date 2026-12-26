@@ -48,6 +48,6 @@ public class MockPaymentProvider implements PaymentProvider {
 
   @Override
   public String queryStatus(String orderId) {
-    return orders.findById(orderId).map(MockOrderEntity::getStatus).orElse("UNKNOWN");
+    return orders.findById(orderId).map(MockOrderEntity::getStatus).orElse(MockOrderStatus.UNKNOWN);
   }
 }

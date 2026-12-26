@@ -1,6 +1,6 @@
 package com.longzhong.jinguan.tenant;
 
-import com.longzhong.jinguan.security.JwtService;
+import com.longzhong.jinguan.security.LoginUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.util.List;
@@ -58,8 +58,7 @@ public class TenantAdminController {
 
   @PostMapping
   public TenantViews.TenantView create(
-      @Valid @RequestBody CreateTenant request,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @Valid @RequestBody CreateTenant request, @AuthenticationPrincipal LoginUser actor) {
     return tenants.create(
         request.tenantKey(), request.name(), request.reason(), actor.subject(), actor.role());
   }
@@ -68,7 +67,7 @@ public class TenantAdminController {
   public TenantViews.TenantView update(
       @PathVariable String id,
       @Valid @RequestBody UpdateTenant request,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     return tenants.rename(id, request.name(), request.reason(), actor.subject(), actor.role());
   }
 
@@ -76,7 +75,7 @@ public class TenantAdminController {
   public TenantViews.TenantView disable(
       @PathVariable String id,
       @Valid @RequestBody ReasonRequest request,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     return tenants.changeEnabled(id, false, request.reason(), actor.subject(), actor.role());
   }
 
@@ -84,7 +83,7 @@ public class TenantAdminController {
   public TenantViews.TenantView enable(
       @PathVariable String id,
       @Valid @RequestBody ReasonRequest request,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     return tenants.changeEnabled(id, true, request.reason(), actor.subject(), actor.role());
   }
 
@@ -92,7 +91,7 @@ public class TenantAdminController {
   public TenantViews.TenantView addMember(
       @PathVariable String id,
       @Valid @RequestBody MemberRequest request,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     return tenants.addMember(
         id, request.subject(), request.role(), request.reason(), actor.subject(), actor.role());
   }
@@ -102,7 +101,7 @@ public class TenantAdminController {
       @PathVariable String id,
       @PathVariable String subject,
       @Valid @RequestBody RoleRequest request,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     return tenants.updateMemberRole(
         id, subject, request.role(), request.reason(), actor.subject(), actor.role());
   }
@@ -112,7 +111,7 @@ public class TenantAdminController {
       @PathVariable String id,
       @PathVariable String subject,
       @Valid @RequestBody ReasonRequest request,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     return tenants.changeMemberEnabled(
         id, subject, false, request.reason(), actor.subject(), actor.role());
   }
@@ -122,7 +121,7 @@ public class TenantAdminController {
       @PathVariable String id,
       @PathVariable String subject,
       @Valid @RequestBody ReasonRequest request,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     return tenants.changeMemberEnabled(
         id, subject, true, request.reason(), actor.subject(), actor.role());
   }

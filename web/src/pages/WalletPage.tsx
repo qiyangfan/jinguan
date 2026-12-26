@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 
+import { MonoId } from "@/components/control/mono-id";
 import { DataList, type DataListColumn } from "@/components/data-list";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorAlert } from "@/components/error-alert";
@@ -15,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useHeuristicPage } from "@/hooks/use-heuristic-page";
 import { errorDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth-store";
 import { formatDateTime, formatNumber } from "@/lib/datetime";
@@ -48,11 +50,7 @@ const ENTRY_COLUMNS: DataListColumn<LedgerEntryOut>[] = [
     key: "id",
     header: "流水号",
     cardPriority: 3,
-    render: (entry) => (
-      <span className="block max-w-28 truncate font-mono text-2xs" title={String(entry.id)}>
-        {entry.id}
-      </span>
-    ),
+    render: (entry) => <MonoId value={String(entry.id)} maxWidth="max-w-28" />,
   },
   {
     key: "amountCredits",
@@ -81,11 +79,7 @@ const ENTRY_COLUMNS: DataListColumn<LedgerEntryOut>[] = [
     key: "refId",
     header: "参考号",
     cardPriority: 4,
-    render: (entry) => (
-      <span className="block max-w-40 truncate font-mono text-2xs" title={entry.refId}>
-        {entry.refId}
-      </span>
-    ),
+    render: (entry) => <MonoId value={entry.refId} />,
   },
   {
     key: "note",
@@ -151,7 +145,7 @@ const USAGE_COLUMNS: DataListColumn<UsageRecord>[] = [
 export default function WalletPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const [page, setPage] = useState(0);
+  const { page, setPage, pageCountFor } = useHeuristicPage(PAGE_SIZE);
   const [amount, setAmount] = useState("");
   const [refId, setRefId] = useState("");
   const [success, setSuccess] = useState("");
@@ -162,13 +156,17 @@ export default function WalletPage() {
     queryKey: ["wallet", "entries", page],
     queryFn: () => fetchEntries(page, PAGE_SIZE),
   });
-  const [usagePage, setUsagePage] = useState(0);
+  const {
+    page: usagePage,
+    setPage: setUsagePage,
+    pageCountFor: usagePageCountFor,
+  } = useHeuristicPage(PAGE_SIZE);
   const usage = useQuery({
     queryKey: ["wallet", "usage", usagePage],
     queryFn: () => fetchUsage(usagePage, PAGE_SIZE),
   });
   const usageItems = usage.data ?? [];
-  const usagePageCount = usagePage + 1 + (usageItems.length >= PAGE_SIZE ? 1 : 0);
+  const usagePageCount = usagePageCountFor(usageItems.length);
 
   const credit = useMutation({
     mutationFn: () =>
@@ -200,8 +198,7 @@ export default function WalletPage() {
   }
 
   const items = entries.data ?? [];
-  /* 内部页码从 0 开始，分页组件从 1 开始。 */
-  const pageCount = page + 1 + (items.length >= PAGE_SIZE ? 1 : 0);
+  const pageCount = pageCountFor(items.length);
 
   return (
     <section className="space-y-6">

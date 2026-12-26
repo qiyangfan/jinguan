@@ -39,7 +39,7 @@ public class TenantPlanBindingEntity {
     entity.id = UUID.randomUUID().toString();
     entity.tenantId = tenantId;
     entity.planId = planId;
-    entity.status = "ACTIVE";
+    entity.status = BindingStatus.ACTIVE;
     entity.boundAt = Instant.now();
     entity.updatedAt = entity.boundAt;
     return entity;
@@ -47,7 +47,7 @@ public class TenantPlanBindingEntity {
 
   void rebind(String nextPlanId) {
     this.planId = nextPlanId;
-    this.status = "ACTIVE";
+    this.status = BindingStatus.ACTIVE;
     this.boundAt = Instant.now();
     this.updatedAt = this.boundAt;
   }
@@ -58,7 +58,7 @@ public class TenantPlanBindingEntity {
   }
 
   public boolean isActive() {
-    return "ACTIVE".equals(status);
+    return BindingStatus.ACTIVE.equals(status);
   }
 
   public String getTenantId() {

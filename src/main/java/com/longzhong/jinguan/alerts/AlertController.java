@@ -3,9 +3,10 @@ package com.longzhong.jinguan.alerts;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.audit.AuditResults;
 import com.longzhong.jinguan.common.Redaction;
 import com.longzhong.jinguan.common.UnauthorizedException;
-import com.longzhong.jinguan.security.JwtService;
+import com.longzhong.jinguan.security.LoginUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.nio.charset.StandardCharsets;
@@ -71,7 +72,7 @@ public class AlertController {
   @PostMapping("/admin/alerts/{id}/ack")
   @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<Void> ack(
-      @PathVariable String id, @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @PathVariable String id, @AuthenticationPrincipal LoginUser actor) {
     alerts.ack(id, actor.subject());
     return ResponseEntity.noContent().build();
   }
@@ -103,7 +104,7 @@ public class AlertController {
         request.tenantKey(),
         "运维上报",
         Map.of("type", request.type(), "severity", severity),
-        created ? "SUCCESS" : "DENIED");
+        created ? AuditResults.SUCCESS : AuditResults.DENIED);
     return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of("accepted", true));
   }
 

@@ -3,14 +3,18 @@ package com.longzhong.jinguan.entitlement;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.audit.AuditResults;
 import com.longzhong.jinguan.common.ConflictException;
 import com.longzhong.jinguan.common.NotFoundException;
 import com.longzhong.jinguan.controlversion.ControlVersionService;
 import com.longzhong.jinguan.tenant.TenantQueryService;
 import java.util.List;
 import java.util.Map;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 套餐/配额/权益目录与租户绑定写侧:变更递增快照版本并审计。 */
 @SuppressWarnings("PMD.UseObjectForClearerAPI") // 写用例参数均为独立必填字段,容器对象只增样板
@@ -23,7 +27,7 @@ public class EntitlementService {
   private static final String MAP_QUOTAS = "quotas";
   private static final String MAP_ENTITLEMENTS = "entitlements";
   private static final String MAP_PLAN_KEY = "planKey";
-  private static final String RESULT_SUCCESS = "SUCCESS";
+  private static final String RESULT_SUCCESS = AuditResults.SUCCESS;
 
   private final PlanRepository plans;
   private final TenantPlanBindingRepository bindings;
@@ -34,6 +38,7 @@ public class EntitlementService {
   private final EntitlementQueryService queries;
   private final ControlVersionService versions;
   private final AuditRecorder recorder;
+  private final TransactionTemplate requiresNew;
 
   public EntitlementService(
       PlanRepository plans,
@@ -44,7 +49,8 @@ public class EntitlementService {
       EntitlementAssembler assembler,
       EntitlementQueryService queries,
       ControlVersionService versions,
-      AuditRecorder recorder) {
+      AuditRecorder recorder,
+      PlatformTransactionManager transactionManager) {
     this.plans = plans;
     this.bindings = bindings;
     this.tenants = tenants;
@@ -54,6 +60,8 @@ public class EntitlementService {
     this.queries = queries;
     this.versions = versions;
     this.recorder = recorder;
+    this.requiresNew = new TransactionTemplate(transactionManager);
+    this.requiresNew.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
   }
 
   @Transactional
@@ -74,7 +82,17 @@ public class EntitlementService {
     List<EntitlementViews.QuotaView> normalizedQuotas =
         quotaValidation.normalizeQuotas(quotaInputs);
     final List<String> normalizedKeys = keyValidation.normalizeEntitlements(entitlementKeys);
-    PlanEntity plan = plans.save(PlanEntity.create(planKey, normalizedName));
+    PlanEntity plan;
+    try {
+      plan = plans.saveAndFlush(PlanEntity.create(planKey, normalizedName));
+    } catch (DataIntegrityViolationException e) {
+      // 并发同 key:唯一索引兜底;重读胜方确认后按冲突拒绝,而非裸抛 500。
+      Boolean winnerExists = requiresNew.execute(status -> plans.existsByPlanKey(planKey));
+      if (!Boolean.TRUE.equals(winnerExists)) {
+        throw e; // 重读无胜方,完整性错误并非唯一键竞争。
+      }
+      throw new ConflictException("plan_key 已存在: " + planKey, e);
+    }
     assembler.persistDetails(plan.getId(), normalizedQuotas, normalizedKeys);
     long version = versions.bump();
     recorder.record(
@@ -139,7 +157,7 @@ public class EntitlementService {
       String id, String reason, String actorSubject, String actorRole) {
     EntitlementValidator.requireReason(reason);
     PlanEntity plan = requirePlan(id);
-    if (!bindings.findByPlanIdAndStatus(id, "ACTIVE").isEmpty()) {
+    if (!bindings.findByPlanIdAndStatus(id, BindingStatus.ACTIVE).isEmpty()) {
       throw new ConflictException("套餐仍被租户绑定,拒绝删除: " + plan.getPlanKey());
     }
     if (!plan.isActive()) {

@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 
+import { MonoId } from "@/components/control/mono-id";
 import { DataList, type DataListAction, type DataListColumn } from "@/components/data-list";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorAlert } from "@/components/error-alert";
@@ -14,6 +15,7 @@ import { StatusBadge, type StatusMeta } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { useHeuristicPage } from "@/hooks/use-heuristic-page";
 import { errorDetail } from "@/lib/api";
 import { formatDateTime } from "@/lib/datetime";
 import { credits2yuan, yuan2credits } from "@/lib/money";
@@ -33,11 +35,7 @@ const ORDER_COLUMNS: DataListColumn<PaymentOrderSummary>[] = [
     key: "orderId",
     header: "订单号",
     cardPriority: 1,
-    render: (order) => (
-      <span className="block max-w-40 truncate font-mono text-2xs" title={order.orderId}>
-        {order.orderId}
-      </span>
-    ),
+    render: (order) => <MonoId value={order.orderId} />,
   },
   {
     key: "amountCredits",
@@ -69,13 +67,12 @@ const ORDER_COLUMNS: DataListColumn<PaymentOrderSummary>[] = [
 
 export default function PaymentsPage() {
   const queryClient = useQueryClient();
-  const [page, setPage] = useState(0);
-  // API 不返回总数；满页时按可能还有下一页处理。
+  const { page, setPage, pageCountFor } = useHeuristicPage(PAGE_SIZE);
   const orders = useQuery({
     queryKey: ["payments", "orders", page],
     queryFn: () => listOrders(page, PAGE_SIZE),
   });
-  const pageCount = page + 1 + ((orders.data?.length ?? 0) >= PAGE_SIZE ? 1 : 0);
+  const pageCount = pageCountFor(orders.data?.length ?? 0);
 
   const pay = useMutation({
     mutationFn: (orderId: string) => mockPay(orderId),

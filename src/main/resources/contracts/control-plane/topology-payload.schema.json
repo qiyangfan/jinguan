@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jinguan.longzhong/contracts/topology-payload/v1",
+  "title": "topology payload v1 (jinguan -> muniu)",
+  "description": "拓扑下发管子:TopologyService.TopologyPayload 序列化形态,字段与 muniu 侧逐一对齐。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["providers", "model_routes", "models"],
+  "properties": {
+    "providers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "adapter", "base_url", "keys", "weight", "priority"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 128},
+          "adapter": {"type": "string", "minLength": 1, "maxLength": 64},
+          "base_url": {"type": "string", "minLength": 1, "maxLength": 512},
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["env", "weight"],
+              "properties": {
+                "env": {"type": "string", "minLength": 1, "maxLength": 64},
+                "weight": {"type": "integer", "minimum": 0}
+              }
+            }
+          },
+          "weight": {"type": "integer", "minimum": 0},
+          "priority": {"type": "integer", "minimum": 0}
+        }
+      }
+    },
+    "model_routes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["provider", "model", "priority", "weight"],
+          "properties": {
+            "provider": {"type": "string", "minLength": 1, "maxLength": 128},
+            "model": {"type": "string", "minLength": 1, "maxLength": 128},
+            "priority": {"type": "integer", "minimum": 0},
+            "weight": {"type": "integer", "minimum": 0}
+          }
+        }
+      }
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["provider", "model", "drop_params", "thinking_lock", "max_output_tokens"],
+        "properties": {
+          "provider": {"type": "string", "minLength": 1, "maxLength": 128},
+          "model": {"type": "string", "minLength": 1, "maxLength": 128},
+          "drop_params": {"type": "array", "items": {"type": "string", "maxLength": 64}},
+          "thinking_lock": {"type": "boolean"},
+          "max_output_tokens": {"type": "integer", "minimum": 1}
+        }
+      }
+    }
+  }
+}

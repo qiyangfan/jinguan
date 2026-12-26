@@ -3,6 +3,7 @@ package com.longzhong.jinguan.ingest;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.audit.AuditResults;
 import com.longzhong.jinguan.common.StrictJson;
 import com.longzhong.jinguan.registry.RegistryViews;
 import com.longzhong.jinguan.registry.ServiceRegistryService;
@@ -57,7 +58,7 @@ public class HealthEventController {
           null,
           null,
           Map.of("status", status),
-          "SUCCESS");
+          AuditResults.SUCCESS);
     }
     return ack;
   }

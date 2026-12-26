@@ -97,6 +97,9 @@ jobs:
           git ls-files --error-unmatch openapi.json
           mvn -B -q -Popenapi verify -DskipTests -Djacoco.skip=true -Dpmd.skip=true -Dspotbugs.skip=true
           git diff --exit-code -- openapi.json
+      # ── schema 快照漂移门禁:按 information_schema 重建快照,与文档不一致即红 ──
+      - name: schema snapshot drift gate
+        run: bash scripts/check-schema-snapshot.sh
 
   # ── 门禁 2:前端(TypeScript) ────────────────────────────
   web:

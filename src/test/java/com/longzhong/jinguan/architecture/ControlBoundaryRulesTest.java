@@ -1,5 +1,6 @@
 package com.longzhong.jinguan.architecture;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -7,6 +8,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -65,6 +67,44 @@ class ControlBoundaryRulesTest {
     assertTrue(
         auditDml.matcher(read(AUDIT.resolve("AuditRetentionService.java"))).find(),
         "保留期任务应包含唯一审计清理路径");
+  }
+
+  /**
+   * 归档列名漂移防线:从 V18 迁移里解析 control_audit_archive 与 control_audit_log 的列名, 与 AuditRetentionService 手写
+   * INSERT...SELECT 的列清单比对。任一侧加列/改列而归档 SQL 未同步时,本测试在构建期失败,而不是运行期丢列。
+   */
+  @Test
+  void archiveColumnsStayAlignedWithBothTables() throws IOException {
+    String ddl = read(Path.of("src/main/resources/db/migration", "V18__control_audit.sql"));
+    List<String> archiveColumns = ddlColumns(ddl, "control_audit_archive");
+    List<String> onlineColumns = ddlColumns(ddl, "control_audit_log");
+    // 归档表比在线表多 archived_at;其余列名与顺序必须一致。
+    assertEquals(
+        onlineColumns,
+        archiveColumns.subList(0, onlineColumns.size()),
+        "归档表列序应与在线表一致(尾部 archived_at 除外)");
+    String service = read(MAIN.resolve("audit/AuditRetentionService.java"));
+    String flat = service.replaceAll("\\s+", " ");
+    for (String column : onlineColumns) {
+      assertTrue(
+          flat.contains(column),
+          "归档 INSERT...SELECT 缺列 " + column + "(加列时先改 AuditRetentionService)");
+    }
+  }
+
+  /** 从 CREATE TABLE 块里按顺序提取列名(行首标识符即列名,约束行以 CONSTRAINT 开头自动排除)。 */
+  private static List<String> ddlColumns(String ddl, String table) {
+    String body = ddl.substring(ddl.indexOf("CREATE TABLE " + table));
+    body = body.substring(body.indexOf('(') + 1);
+    List<String> columns = new ArrayList<>();
+    for (String line : body.split("\n")) {
+      String trimmed = line.trim();
+      if (trimmed.isEmpty() || trimmed.startsWith(")")) {
+        break;
+      }
+      columns.add(trimmed.split("\\s+")[0].replaceAll(",$", ""));
+    }
+    return columns;
   }
 
   private static List<Path> sources(Path directory) throws IOException {

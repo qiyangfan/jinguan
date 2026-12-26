@@ -8,6 +8,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.server.Cookie;
 import org.springframework.http.HttpHeaders;
@@ -22,6 +24,8 @@ import org.springframework.web.util.WebUtils;
 /** Keycloak OIDC RP 入口、回调与单点登出。 */
 @RestController
 public class OidcController {
+
+  private static final Logger log = LoggerFactory.getLogger(OidcController.class);
 
   private static final String STATE_COOKIE = "jinguan.oidc.state";
 
@@ -79,6 +83,8 @@ public class OidcController {
     try {
       pair = login.callback(state, code);
     } catch (RuntimeException e) {
+      // 对外只回 400 不泄露细节,但本地必须留痕否则回调故障无从排查。
+      log.warn("OIDC 回调处理失败 state={}: {}", state, e.getMessage());
       return ResponseEntity.badRequest().build();
     }
     response.addHeader(HttpHeaders.SET_COOKIE, cookies.refresh(pair.refresh()).toString());

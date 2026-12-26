@@ -1,8 +1,9 @@
 /* 管理供应商、模型路由和能力目录；保存时整包替换。密钥只保存环境变量名。 */
+/* 草稿状态机、校验规则、载荷转换与预设分组收编在 features/topology-draft 模块，页面只做编排。 */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, RefreshCw, Trash2 } from "lucide-react";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useReducer, useRef, useState } from "react";
 
 import { BottomSheetContent } from "@/components/bottom-sheet-dialog";
 import { ErrorAlert } from "@/components/error-alert";
@@ -37,244 +38,34 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { toPayload } from "@/features/topology-draft/convert";
+import {
+  providerDeleteBlockedHint,
+  providerEditFromDef,
+} from "@/features/topology-draft/operations";
+import { mergeByVendor } from "@/features/topology-draft/presets";
+import {
+  type DraftAction,
+  draftReducer,
+  initialDraftState,
+  isRevisionCurrent,
+} from "@/features/topology-draft/state";
+import {
+  type Draft,
+  EMPTY_EDIT,
+  type PendingDelete,
+  type ProviderEdit,
+} from "@/features/topology-draft/types";
+import { submitBlockedHint, validateDraft } from "@/features/topology-draft/validate";
 import { errorDetail } from "@/lib/api";
 import {
   ADAPTER_LABELS,
   ADAPTERS,
-  type CapabilityDef,
   fetchPresets,
   fetchTopology,
-  type ProviderDef,
-  type ProviderPreset,
   saveTopology,
   type TopologyPayload,
 } from "@/lib/topology-api";
-
-/** 数字字段以字符串保存，避免输入中途格式化。 */
-interface CandidateRow {
-  provider: string;
-  model: string;
-  priority: string;
-  weight: string;
-}
-
-/** 能力目录表单态。 */
-interface ModelRow {
-  provider: string;
-  model: string;
-  drop_params: string;
-  thinking_lock: boolean;
-  max_output_tokens: string;
-}
-
-/** 路由表单态，保存前转换为契约 Record。 */
-interface RouteEntry {
-  alias: string;
-  candidates: CandidateRow[];
-}
-
-interface Draft {
-  providers: ProviderDef[];
-  routes: RouteEntry[];
-  models: ModelRow[];
-}
-
-/** 用 type 区分删除对象：路由别名与供应商名可以重名。 */
-type PendingDelete = { type: "provider" | "route"; value: string } | null;
-
-function toDraft(payload: TopologyPayload): Draft {
-  return {
-    providers: payload.providers,
-    routes: Object.entries(payload.model_routes).map(([alias, candidates]) => ({
-      alias,
-      candidates: candidates.map((c) => ({
-        provider: c.provider,
-        model: c.model,
-        priority: String(c.priority),
-        weight: String(c.weight),
-      })),
-    })),
-    models: payload.models.map((m: CapabilityDef) => ({
-      provider: m.provider,
-      model: m.model,
-      drop_params: m.drop_params.join(","),
-      thinking_lock: m.thinking_lock,
-      max_output_tokens: String(m.max_output_tokens),
-    })),
-  };
-}
-
-function toPayload(draft: Draft): TopologyPayload {
-  return {
-    providers: draft.providers,
-    model_routes: Object.fromEntries(
-      draft.routes
-        .filter((r) => r.alias.trim() !== "")
-        .map((r) => [
-          r.alias.trim(),
-          r.candidates.map((c) => ({
-            provider: c.provider,
-            model: c.model,
-            priority: parseNonNegative(c.priority) ?? 0,
-            weight: parseNonNegative(c.weight) ?? 0,
-          })),
-        ]),
-    ),
-    models: draft.models.map((m) => ({
-      provider: m.provider,
-      model: m.model,
-      drop_params: m.drop_params
-        .split(",")
-        .map((s) => s.trim())
-        .filter((s) => s !== ""),
-      thinking_lock: m.thinking_lock,
-      max_output_tokens: parseNonNegative(m.max_output_tokens) ?? 0,
-    })),
-  };
-}
-
-/** 与服务端一致：拓扑数值限制在 ±Integer.MAX_VALUE。 */
-const INT_DOMAIN_MAX = 2_147_483_647;
-
-/** 供应商和 key 权重必须为正整数。 */
-function parsePositive(v: string): number | null {
-  const n = Number(v);
-  return Number.isInteger(n) && n >= 1 && n <= INT_DOMAIN_MAX ? n : null;
-}
-
-/** priority、路由 weight 和 max_output_tokens 使用非负整数；仅 max_output_tokens 的 0 表示不限制。 */
-function parseNonNegative(v: string): number | null {
-  const n = Number(v);
-  return Number.isInteger(n) && n >= 0 && n <= INT_DOMAIN_MAX ? n : null;
-}
-
-/** 前端预校验；后端校验仍为最终依据。 */
-function validateDraft(draft: Draft): string {
-  const names = new Set<string>();
-  for (const p of draft.providers) {
-    if (p.name.trim() === "") return "供应商名称不能为空";
-    if (names.has(p.name)) return `供应商 ${p.name} 重复定义`;
-    names.add(p.name);
-    if (parsePositive(String(p.weight)) === null) return `供应商 ${p.name} 的 weight 必须 ≥ 1`;
-    if (p.keys.length === 0) return `供应商 ${p.name} 至少需要一个 env 引用 key`;
-    if (p.base_url.trim() === "") return `供应商 ${p.name} 的 base_url 不能为空`;
-    for (const k of p.keys) {
-      if (k.env.trim() === "") return `供应商 ${p.name} 存在空的 env 引用名`;
-    }
-  }
-  const aliases = new Set<string>();
-  for (const r of draft.routes) {
-    const alias = r.alias.trim();
-    // 判重与生成载荷都使用 trim 后的别名，避免同键覆盖。
-    if (alias === "") {
-      if (r.candidates.length > 0) return "存在别名为空的路由,请填写别名或删除该路由";
-      continue;
-    }
-    if (aliases.has(alias)) return `路由别名 ${alias} 重复`;
-    aliases.add(alias);
-    if (r.candidates.length === 0) return `路由别名 ${alias} 的候选列表不能为空`;
-    for (const c of r.candidates) {
-      if (!names.has(c.provider)) return `路由 ${alias} 引用了未定义的供应商 ${c.provider}`;
-      if (c.model.trim() === "") return `路由 ${alias} 存在空模型名`;
-      if (parseNonNegative(c.priority) === null || parseNonNegative(c.weight) === null) {
-        return `路由 ${alias} 的 priority/weight 必须为非负整数`;
-      }
-    }
-  }
-  if (aliases.size === 0) return "model_routes 不能为空:至少需要一个路由别名";
-  const caps = new Set<string>();
-  for (const m of draft.models) {
-    if (!names.has(m.provider)) return `能力目录 ${m.model} 引用了未定义的供应商 ${m.provider}`;
-    if (m.model.trim() === "") return "能力目录存在空模型名";
-    if (parseNonNegative(m.max_output_tokens) === null) {
-      return `能力目录 ${m.model} 的 max_output_tokens 必须为非负整数(0 = 不限制)`;
-    }
-    // 数据面以 (provider, model) 为主键；重复声明会覆盖配置。
-    const cap = `${m.provider}\u0000${m.model.trim()}`;
-    if (caps.has(cap)) return `能力目录 ${m.provider}/${m.model} 重复声明`;
-    caps.add(cap);
-  }
-  return "";
-}
-
-/** 同一厂商的多个协议端点。 */
-interface VendorPreset {
-  name: string;
-  display_name: string;
-  region: string;
-  env_suggestion: string;
-  models: string[];
-  note: string;
-  variants: { adapter: string; base_url: string }[];
-}
-
-/** 将 anthropic 端点合并为厂商的协议变体。 */
-function mergeByVendor(presets: ProviderPreset[]): VendorPreset[] {
-  const byName = new Map<string, VendorPreset>();
-  const out: VendorPreset[] = [];
-  for (const p of presets) {
-    const isBranch = p.name.endsWith("-anthropic") && p.adapter === "anthropic";
-    const baseName = isBranch ? p.name.slice(0, -"-anthropic".length) : p.name;
-    let vendor = byName.get(baseName);
-    if (!vendor) {
-      vendor = {
-        name: baseName,
-        display_name: p.display_name.replace(" · Anthropic 分支", ""),
-        region: p.region,
-        env_suggestion: p.env_suggestion,
-        models: p.models,
-        note: p.note,
-        variants: [],
-      };
-      byName.set(baseName, vendor);
-      out.push(vendor);
-    }
-    vendor.variants.push({ adapter: p.adapter, base_url: p.base_url });
-  }
-  return out;
-}
-
-/** 供应商表单态及其预设建议。 */
-interface ProviderEdit {
-  original: string | null;
-  form: {
-    name: string;
-    adapter: string;
-    base_url: string;
-    weight: string;
-    priority: string;
-    keys: { env: string; weight: string }[];
-  };
-  presetModels: string[];
-  presetVariants: { adapter: string; base_url: string }[];
-}
-
-const EMPTY_EDIT: ProviderEdit = {
-  original: null,
-  form: {
-    name: "",
-    adapter: "openai",
-    base_url: "",
-    weight: "1",
-    priority: "0",
-    keys: [{ env: "", weight: "1" }],
-  },
-  presetModels: [],
-  presetVariants: [],
-};
-
-/** 表单内联校验提示。 */
-function submitBlockedHint(edit: ProviderEdit, draft: Draft | null): string {
-  const f = edit.form;
-  if (f.name.trim() === "") return "";
-  if (draft?.providers.some((p) => p.name === f.name.trim() && p.name !== edit.original)) {
-    return `供应商 ${f.name.trim()} 已存在`;
-  }
-  if (parsePositive(f.weight) === null) return "weight 必须 ≥ 1 的整数";
-  if (parseNonNegative(f.priority) === null) return "priority 必须 ≥ 0 的整数";
-  if (f.keys.every((k) => k.env.trim() === "")) return "至少填写一个 env 引用名";
-  return "";
-}
 
 export default function TopologyPage() {
   const queryClient = useQueryClient();
@@ -282,8 +73,9 @@ export default function TopologyPage() {
   const presets = useQuery({ queryKey: ["topology-presets"], queryFn: fetchPresets });
   const presetVendors = mergeByVendor(presets.data?.presets ?? []);
 
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [dirty, setDirty] = useState(false);
+  const [draftState, dispatch] = useReducer(draftReducer, null, initialDraftState);
+  const draft = draftState.draft;
+  const dirty = draftState.dirty;
   const [saveError, setSaveError] = useState("");
   const [etag, setEtag] = useState("");
   const draftRevision = useRef(0);
@@ -297,14 +89,14 @@ export default function TopologyPage() {
   if (topology.data && topology.data !== hydratedFrom) {
     setHydratedFrom(topology.data);
     if (!dirty) {
-      setDraft(toDraft(topology.data));
+      dispatch({ type: "hydrate", payload: topology.data });
     }
   }
 
-  function mutate(fn: (d: Draft) => Draft) {
+  /** 统一草稿变更入口：修订号自增、标记未保存并清除历史保存错误。 */
+  function mutate(action: DraftAction) {
     draftRevision.current += 1;
-    setDraft((prev) => (prev ? fn(prev) : prev));
-    setDirty(true);
+    dispatch(action);
     setSaveError("");
   }
 
@@ -319,8 +111,8 @@ export default function TopologyPage() {
     onSuccess: (newEtag, submitted) => {
       setEtag(newEtag);
       setSaveError("");
-      if (draftRevision.current === submitted.revision) {
-        setDirty(false);
+      if (isRevisionCurrent(draftRevision.current, submitted.revision)) {
+        dispatch({ type: "markClean" });
         void queryClient.invalidateQueries({ queryKey: ["topology"] });
       }
     },
@@ -334,51 +126,7 @@ export default function TopologyPage() {
     if (!edit || !draft || submitBlockedHint(edit, draft) !== "") {
       return;
     }
-    const f = edit.form;
-    const weight = parsePositive(f.weight);
-    const priority = parseNonNegative(f.priority);
-    const def: ProviderDef = {
-      name: f.name.trim(),
-      adapter: f.adapter,
-      base_url: f.base_url.trim(),
-      keys: f.keys
-        .filter((k) => k.env.trim() !== "")
-        .map((k) => ({ env: k.env.trim(), weight: parsePositive(k.weight) ?? 1 })),
-      weight: weight as number,
-      priority: priority as number,
-    };
-    mutate((d) => {
-      const providers =
-        edit.original === null
-          ? [...d.providers, def]
-          : d.providers.map((p) => (p.name === edit.original ? def : p));
-      const renamed = edit.original !== null && edit.original !== def.name;
-      const models = d.models.map((m) =>
-        renamed && m.provider === edit.original ? { ...m, provider: def.name } : m,
-      );
-      const routes = d.routes.map((r) => ({
-        ...r,
-        candidates: r.candidates.map((c) =>
-          renamed && c.provider === edit.original ? { ...c, provider: def.name } : c,
-        ),
-      }));
-      // 用最终模型名判重，避免改名后回填出重复的 (provider, model)。
-      const existing = new Set(models.map((m) => `${m.provider}\u0000${m.model}`));
-      for (const model of edit.presetModels) {
-        const key = `${def.name}\u0000${model}`;
-        if (!existing.has(key)) {
-          models.push({
-            provider: def.name,
-            model,
-            drop_params: "",
-            thinking_lock: false,
-            max_output_tokens: "0",
-          });
-          existing.add(key);
-        }
-      }
-      return { ...d, providers, models, routes };
-    });
+    mutate({ type: "applyProviderEdit", edit });
     setEdit(null);
   }
 
@@ -386,11 +134,9 @@ export default function TopologyPage() {
     if (!draft) {
       return;
     }
-    const used =
-      draft.routes.some((r) => r.candidates.some((c) => c.provider === name)) ||
-      draft.models.some((m) => m.provider === name);
-    if (used) {
-      setDeleteBlocked(`供应商 ${name} 仍被模型路由或能力目录引用,请先清理对应引用再删除`);
+    const hint = providerDeleteBlockedHint(draft, name);
+    if (hint !== "") {
+      setDeleteBlocked(hint);
       return;
     }
     setPendingDelete({ type: "provider", value: name });
@@ -402,10 +148,7 @@ export default function TopologyPage() {
     }
     const name = pendingDelete.value;
     setPendingDelete(null);
-    mutate((d) => ({
-      ...d,
-      providers: d.providers.filter((p) => p.name !== name),
-    }));
+    mutate({ type: "removeProvider", name });
   }
 
   if (topology.isPending) {
@@ -476,21 +219,7 @@ export default function TopologyPage() {
                     size="icon"
                     className="size-11 md:size-9"
                     aria-label={`编辑 ${p.name}`}
-                    onClick={() =>
-                      setEdit({
-                        original: p.name,
-                        form: {
-                          name: p.name,
-                          adapter: p.adapter,
-                          base_url: p.base_url,
-                          weight: String(p.weight),
-                          priority: String(p.priority),
-                          keys: p.keys.map((k) => ({ env: k.env, weight: String(k.weight) })),
-                        },
-                        presetModels: [],
-                        presetVariants: [],
-                      })
-                    }
+                    onClick={() => setEdit(providerEditFromDef(p))}
                   >
                     <RefreshCw className="size-4" />
                   </Button>
@@ -529,31 +258,7 @@ export default function TopologyPage() {
             variant="outline"
             size="sm"
             className="h-11 shrink-0 px-4 md:h-8"
-            onClick={() =>
-              mutate((d) => {
-                let n = 1;
-                while (d.routes.some((r) => r.alias === `new-alias-${n}`)) {
-                  n += 1;
-                }
-                return {
-                  ...d,
-                  routes: [
-                    ...d.routes,
-                    {
-                      alias: `new-alias-${n}`,
-                      candidates: [
-                        {
-                          provider: d.providers[0]?.name ?? "",
-                          model: "",
-                          priority: "0",
-                          weight: "0",
-                        },
-                      ],
-                    },
-                  ],
-                };
-              })
-            }
+            onClick={() => mutate({ type: "addRoute" })}
           >
             <Plus className="mr-1 size-4" />
             新增别名
@@ -566,12 +271,7 @@ export default function TopologyPage() {
                 <Input
                   value={entry.alias}
                   onChange={(e) =>
-                    mutate((d) => ({
-                      ...d,
-                      routes: d.routes.map((r, i) =>
-                        i === ri ? { ...r, alias: e.target.value } : r,
-                      ),
-                    }))
+                    mutate({ type: "updateRouteAlias", routeIndex: ri, alias: e.target.value })
                   }
                   className="min-w-0 flex-1 md:w-48 md:flex-none"
                   aria-label="路由别名"
@@ -596,19 +296,13 @@ export default function TopologyPage() {
                     <Select
                       value={c.provider}
                       onValueChange={(v) =>
-                        mutate((d) => ({
-                          ...d,
-                          routes: d.routes.map((r, i) =>
-                            i === ri
-                              ? {
-                                  ...r,
-                                  candidates: r.candidates.map((x, j) =>
-                                    j === ci ? { ...x, provider: v } : x,
-                                  ),
-                                }
-                              : r,
-                          ),
-                        }))
+                        mutate({
+                          type: "updateCandidate",
+                          routeIndex: ri,
+                          candidateIndex: ci,
+                          field: "provider",
+                          value: v,
+                        })
                       }
                     >
                       <SelectTrigger aria-label="候选供应商" className="max-md:col-span-2">
@@ -625,19 +319,13 @@ export default function TopologyPage() {
                     <Input
                       value={c.model}
                       onChange={(e) =>
-                        mutate((d) => ({
-                          ...d,
-                          routes: d.routes.map((r, i) =>
-                            i === ri
-                              ? {
-                                  ...r,
-                                  candidates: r.candidates.map((x, j) =>
-                                    j === ci ? { ...x, model: e.target.value } : x,
-                                  ),
-                                }
-                              : r,
-                          ),
-                        }))
+                        mutate({
+                          type: "updateCandidate",
+                          routeIndex: ri,
+                          candidateIndex: ci,
+                          field: "model",
+                          value: e.target.value,
+                        })
                       }
                       className="max-md:col-span-2"
                       placeholder="上游模型 ID"
@@ -646,19 +334,13 @@ export default function TopologyPage() {
                     <Input
                       value={c.priority}
                       onChange={(e) =>
-                        mutate((d) => ({
-                          ...d,
-                          routes: d.routes.map((r, i) =>
-                            i === ri
-                              ? {
-                                  ...r,
-                                  candidates: r.candidates.map((x, j) =>
-                                    j === ci ? { ...x, priority: e.target.value } : x,
-                                  ),
-                                }
-                              : r,
-                          ),
-                        }))
+                        mutate({
+                          type: "updateCandidate",
+                          routeIndex: ri,
+                          candidateIndex: ci,
+                          field: "priority",
+                          value: e.target.value,
+                        })
                       }
                       inputMode="numeric"
                       aria-label="优先级"
@@ -667,19 +349,13 @@ export default function TopologyPage() {
                     <Input
                       value={c.weight}
                       onChange={(e) =>
-                        mutate((d) => ({
-                          ...d,
-                          routes: d.routes.map((r, i) =>
-                            i === ri
-                              ? {
-                                  ...r,
-                                  candidates: r.candidates.map((x, j) =>
-                                    j === ci ? { ...x, weight: e.target.value } : x,
-                                  ),
-                                }
-                              : r,
-                          ),
-                        }))
+                        mutate({
+                          type: "updateCandidate",
+                          routeIndex: ri,
+                          candidateIndex: ci,
+                          field: "weight",
+                          value: e.target.value,
+                        })
                       }
                       inputMode="numeric"
                       aria-label="权重"
@@ -691,14 +367,7 @@ export default function TopologyPage() {
                       className="max-md:col-span-2 max-md:justify-self-end"
                       aria-label="删除该候选"
                       onClick={() =>
-                        mutate((d) => ({
-                          ...d,
-                          routes: d.routes.map((r, i) =>
-                            i === ri
-                              ? { ...r, candidates: r.candidates.filter((_, j) => j !== ci) }
-                              : r,
-                          ),
-                        }))
+                        mutate({ type: "removeCandidate", routeIndex: ri, candidateIndex: ci })
                       }
                     >
                       <Trash2 className="size-4" />
@@ -709,27 +378,7 @@ export default function TopologyPage() {
                   variant="outline"
                   size="sm"
                   className="h-11 px-4 md:h-8"
-                  onClick={() =>
-                    mutate((d) => ({
-                      ...d,
-                      routes: d.routes.map((r, i) =>
-                        i === ri
-                          ? {
-                              ...r,
-                              candidates: [
-                                ...r.candidates,
-                                {
-                                  provider: d.providers[0]?.name ?? "",
-                                  model: "",
-                                  priority: "0",
-                                  weight: "0",
-                                },
-                              ],
-                            }
-                          : r,
-                      ),
-                    }))
-                  }
+                  onClick={() => mutate({ type: "addCandidate", routeIndex: ri })}
                 >
                   <Plus className="mr-1 size-3.5" />
                   添加候选
@@ -757,21 +406,7 @@ export default function TopologyPage() {
             variant="outline"
             size="sm"
             className="h-11 shrink-0 px-4 md:h-8"
-            onClick={() =>
-              mutate((d) => ({
-                ...d,
-                models: [
-                  ...d.models,
-                  {
-                    provider: d.providers[0]?.name ?? "",
-                    model: "",
-                    drop_params: "",
-                    thinking_lock: false,
-                    max_output_tokens: "0",
-                  },
-                ],
-              }))
-            }
+            onClick={() => mutate({ type: "addModel" })}
           >
             <Plus className="mr-1 size-4" />
             声明模型能力
@@ -786,10 +421,7 @@ export default function TopologyPage() {
               <Select
                 value={m.provider}
                 onValueChange={(v) =>
-                  mutate((d) => ({
-                    ...d,
-                    models: d.models.map((x, i) => (i === mi ? { ...x, provider: v } : x)),
-                  }))
+                  mutate({ type: "updateModel", modelIndex: mi, field: "provider", value: v })
                 }
               >
                 <SelectTrigger aria-label="能力供应商" className="max-md:col-span-2">
@@ -806,12 +438,12 @@ export default function TopologyPage() {
               <Input
                 value={m.model}
                 onChange={(e) =>
-                  mutate((d) => ({
-                    ...d,
-                    models: d.models.map((x, i) =>
-                      i === mi ? { ...x, model: e.target.value } : x,
-                    ),
-                  }))
+                  mutate({
+                    type: "updateModel",
+                    modelIndex: mi,
+                    field: "model",
+                    value: e.target.value,
+                  })
                 }
                 className="max-md:col-span-2"
                 placeholder="模型 ID"
@@ -820,12 +452,12 @@ export default function TopologyPage() {
               <Input
                 value={m.drop_params}
                 onChange={(e) =>
-                  mutate((d) => ({
-                    ...d,
-                    models: d.models.map((x, i) =>
-                      i === mi ? { ...x, drop_params: e.target.value } : x,
-                    ),
-                  }))
+                  mutate({
+                    type: "updateModel",
+                    modelIndex: mi,
+                    field: "drop_params",
+                    value: e.target.value,
+                  })
                 }
                 className="max-md:col-span-2"
                 placeholder="丢弃参数,逗号分隔"
@@ -834,12 +466,12 @@ export default function TopologyPage() {
               <Select
                 value={m.thinking_lock ? "yes" : "no"}
                 onValueChange={(v) =>
-                  mutate((d) => ({
-                    ...d,
-                    models: d.models.map((x, i) =>
-                      i === mi ? { ...x, thinking_lock: v === "yes" } : x,
-                    ),
-                  }))
+                  mutate({
+                    type: "updateModel",
+                    modelIndex: mi,
+                    field: "thinking_lock",
+                    value: v === "yes",
+                  })
                 }
               >
                 <SelectTrigger aria-label="思考锁">
@@ -853,12 +485,12 @@ export default function TopologyPage() {
               <Input
                 value={m.max_output_tokens}
                 onChange={(e) =>
-                  mutate((d) => ({
-                    ...d,
-                    models: d.models.map((x, i) =>
-                      i === mi ? { ...x, max_output_tokens: e.target.value } : x,
-                    ),
-                  }))
+                  mutate({
+                    type: "updateModel",
+                    modelIndex: mi,
+                    field: "max_output_tokens",
+                    value: e.target.value,
+                  })
                 }
                 inputMode="numeric"
                 aria-label="最大输出"
@@ -869,9 +501,7 @@ export default function TopologyPage() {
                 size="icon"
                 className="max-md:col-span-2 max-md:justify-self-end"
                 aria-label="删除该能力"
-                onClick={() =>
-                  mutate((d) => ({ ...d, models: d.models.filter((_, i) => i !== mi) }))
-                }
+                onClick={() => mutate({ type: "removeModel", modelIndex: mi })}
               >
                 <Trash2 className="size-4" />
               </Button>
@@ -1185,7 +815,7 @@ export default function TopologyPage() {
                 if (pendingDelete?.type === "route") {
                   const alias = pendingDelete.value;
                   setPendingDelete(null);
-                  mutate((d) => ({ ...d, routes: d.routes.filter((r) => r.alias !== alias) }));
+                  mutate({ type: "removeRouteByAlias", alias });
                 } else {
                   confirmDeleteProvider();
                 }

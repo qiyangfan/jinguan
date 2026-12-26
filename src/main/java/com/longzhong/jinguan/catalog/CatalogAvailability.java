@@ -1,6 +1,7 @@
 package com.longzhong.jinguan.catalog;
 
 import com.longzhong.jinguan.projection.ProjectionService;
+import com.longzhong.jinguan.projection.ProjectionState;
 import java.util.HashSet;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -20,7 +21,8 @@ class CatalogAvailability {
 
   Index load() {
     var projection = projections.get(KONGMING);
-    if (!"FRESH".equals(projection.state()) && !"STALE".equals(projection.state())) {
+    if (!ProjectionState.FRESH.equals(projection.state())
+        && !ProjectionState.STALE.equals(projection.state())) {
       return new Index(false, Set.of());
     }
     JsonNode bots = projection.sections() == null ? null : projection.sections().path("bots");

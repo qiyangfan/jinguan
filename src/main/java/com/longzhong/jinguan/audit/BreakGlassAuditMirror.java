@@ -1,6 +1,5 @@
 package com.longzhong.jinguan.audit;
 
-import com.longzhong.jinguan.security.BreakGlassIssuedEvent;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -28,6 +27,6 @@ public class BreakGlassAuditMirror {
             "sourceIp", event.sourceIp(),
             "issuedAt", event.issuedAt().toString(),
             "expiresAt", event.expiresAt().toString()),
-        "SUCCESS");
+        AuditResults.SUCCESS);
   }
 }

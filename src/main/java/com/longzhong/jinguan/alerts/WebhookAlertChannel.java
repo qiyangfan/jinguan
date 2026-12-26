@@ -12,12 +12,14 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 /** Webhook 通道:目标必须命中 allowlist,载荷 HMAC 签名,失败按异常上抛给重试。 */
 @Component
-public class WebhookAlertChannel {
+@Order(1)
+public class WebhookAlertChannel implements AlertDeliveryScheduler.AlertChannel {
 
   private static final int HTTP_SUCCESS_CLASS = 2;
 
@@ -37,11 +39,18 @@ public class WebhookAlertChannel {
     }
   }
 
+  @Override
+  public String name() {
+    return "webhook";
+  }
+
+  @Override
   public boolean enabled() {
     return properties.webhookConfigured();
   }
 
-  void deliver(AlertEventEntity event) throws IOException, InterruptedException {
+  @Override
+  public void deliver(AlertEventEntity event) throws IOException, InterruptedException {
     byte[] body = mapper.writeValueAsString(bodyOf(event)).getBytes(StandardCharsets.UTF_8);
     String timestamp = Long.toString(Instant.now().getEpochSecond());
     HttpRequest request =

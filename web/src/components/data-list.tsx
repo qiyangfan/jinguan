@@ -2,6 +2,7 @@ import { MoreHorizontal } from "lucide-react";
 import * as React from "react";
 
 import { EmptyState } from "@/components/empty-state";
+import { MobileCard } from "@/components/mobile-card";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -76,6 +77,35 @@ function visibleActions<T>(actions: DataListAction<T>[] | undefined, row: T): Da
 
 function actionLabel<T>(action: DataListAction<T>, row: T): string {
   return typeof action.label === "function" ? action.label(row) : action.label;
+}
+
+/** 行操作折叠进「更多」菜单;桌面表格与移动卡片共用同一份动作定义。 */
+function renderRowMenu<T>(
+  key: string,
+  row: T,
+  rowActions: DataListAction<T>[],
+): React.ReactElement {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label="行操作">
+          <MoreHorizontal aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {rowActions.map((action, index) => (
+          <DropdownMenuItem
+            key={`${key}-${index}`}
+            variant={action.destructive ? "destructive" : "default"}
+            disabled={action.isDisabled?.(row)}
+            onSelect={() => action.onSelect(row)}
+          >
+            {actionLabel(action, row)}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 function DataListTable<T>({
@@ -190,55 +220,24 @@ function DataListCards<T>({
       {rows.map((row) => {
         const key = rowKey(row);
         const rowActions = visibleActions(actions, row);
+        // 有行操作时把菜单按钮放到标题行末尾，与桌面表格的操作列对位。
+        const headlineEnd = rowActions.length > 0 ? renderRowMenu(key, row, rowActions) : undefined;
 
         return (
-          <div key={key} className="rounded-lg border border-border bg-card p-3" data-row-key={key}>
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                {titleColumn ? renderCell(titleColumn, row) : null}
-              </div>
-              {rowActions.length > 0 && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon-sm" aria-label="行操作">
-                      <MoreHorizontal aria-hidden />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    {rowActions.map((action, index) => (
-                      <DropdownMenuItem
-                        key={`${key}-${index}`}
-                        variant={action.destructive ? "destructive" : "default"}
-                        disabled={action.isDisabled?.(row)}
-                        onSelect={() => action.onSelect(row)}
-                      >
-                        {actionLabel(action, row)}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-            </div>
-            {detailColumns.length > 0 && (
-              <dl className="mt-2 space-y-2">
-                {detailColumns.map((column) => (
-                  <div key={column.key} className="space-y-1">
-                    <dt className="text-xs text-muted-foreground">
-                      {column.cardHeader?.(row) ?? column.header}
-                    </dt>
-                    <dd
-                      className={cn(
-                        "min-w-0 break-words text-left text-sm",
-                        column.cellClassName,
-                        column.numeric && "tabular-nums text-left",
-                      )}
-                    >
-                      {renderCell(column, row)}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            )}
+          <div key={key} data-row-key={key}>
+            <MobileCard
+              className="border-border"
+              headline={titleColumn ? renderCell(titleColumn, row) : null}
+              headlineEnd={headlineEnd}
+              rows={detailColumns.map((column) => ({
+                label: column.cardHeader?.(row) ?? column.header,
+                value: renderCell(column, row),
+                valueClassName: cn(
+                  column.cellClassName,
+                  column.numeric && "tabular-nums text-left",
+                ),
+              }))}
+            />
           </div>
         );
       })}

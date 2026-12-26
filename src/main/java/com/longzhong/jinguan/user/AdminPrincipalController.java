@@ -3,7 +3,8 @@ package com.longzhong.jinguan.user;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
-import com.longzhong.jinguan.security.JwtService;
+import com.longzhong.jinguan.audit.AuditResults;
+import com.longzhong.jinguan.security.LoginUser;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,7 +46,7 @@ public class AdminPrincipalController {
   public ResponseEntity<Void> disable(
       @PathVariable String subject,
       @jakarta.validation.Valid @RequestBody PrincipalReasonRequest request,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     principals.updateDisabled(subject, true);
     refreshTokens.revokeAll(subject);
     recorder.record(
@@ -56,7 +57,7 @@ public class AdminPrincipalController {
         null,
         request.reason(),
         Map.of("subject", subject, "disabled", true, "tokensRevoked", true),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     LOG.info("principal disabled actor={} subject={}", actor.subject(), subject);
     return ResponseEntity.noContent().build();
   }
@@ -65,7 +66,7 @@ public class AdminPrincipalController {
   public ResponseEntity<Void> enable(
       @PathVariable String subject,
       @jakarta.validation.Valid @RequestBody PrincipalReasonRequest request,
-      @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @AuthenticationPrincipal LoginUser actor) {
     principals.updateDisabled(subject, false);
     recorder.record(
         AuditActor.user(actor.subject(), actor.role()),
@@ -75,7 +76,7 @@ public class AdminPrincipalController {
         null,
         request.reason(),
         Map.of("subject", subject, "disabled", false),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     LOG.info("principal enabled actor={} subject={}", actor.subject(), subject);
     return ResponseEntity.noContent().build();
   }

@@ -3,6 +3,7 @@ package com.longzhong.jinguan.command;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.audit.AuditResults;
 import com.longzhong.jinguan.common.ChangeReason;
 import com.longzhong.jinguan.common.DomainKeys;
 import com.longzhong.jinguan.serviceidentity.ServiceAuthService;
@@ -124,7 +125,7 @@ public class CommandService {
             "action", action,
             "actionSchemaVersion", actionSchemaVersion,
             "idempotencyKey", key),
-        "SUCCESS");
+        AuditResults.SUCCESS);
     return new SubmitResult(views.viewOf(command), false);
   }
 
@@ -147,7 +148,7 @@ public class CommandService {
           null,
           null,
           Map.of("action", saved.getAction(), "attempts", saved.getAttempts()),
-          "SUCCESS");
+          AuditResults.SUCCESS);
       claimed.add(views.viewOf(saved));
     }
     return claimed;

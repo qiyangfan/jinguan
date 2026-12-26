@@ -1,7 +1,7 @@
 package com.longzhong.jinguan.command;
 
 import com.longzhong.jinguan.common.StrictJson;
-import com.longzhong.jinguan.security.JwtService;
+import com.longzhong.jinguan.security.LoginUser;
 import java.util.List;
 import java.util.Set;
 import org.springframework.http.ResponseEntity;
@@ -48,7 +48,7 @@ public class CommandAdminController {
 
   @PostMapping("/admin/commands")
   public ResponseEntity<CommandService.CommandView> submit(
-      @RequestBody JsonNode body, @AuthenticationPrincipal JwtService.LoginUser actor) {
+      @RequestBody JsonNode body, @AuthenticationPrincipal LoginUser actor) {
     StrictJson.requireOnly(body, SUBMIT_FIELDS);
     String serviceId = text(body, FIELD_SERVICE_ID);
     String action = text(body, FIELD_ACTION);

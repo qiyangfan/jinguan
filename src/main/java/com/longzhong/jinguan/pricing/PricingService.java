@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.audit.AuditResults;
 import com.longzhong.jinguan.common.ChangeReason;
 import com.longzhong.jinguan.common.NotFoundException;
 import com.longzhong.jinguan.controlversion.ControlVersionService;
@@ -13,8 +14,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -29,16 +34,22 @@ public class PricingService {
   private final ControlVersionService versions;
   private final AuditRecorder recorder;
   private final ObjectMapper mapper;
+  private final TransactionTemplate tx;
+  private final TransactionTemplate requiresNew;
 
   public PricingService(
       PricingEntryRepository entries,
       ControlVersionService versions,
       AuditRecorder recorder,
-      ObjectMapper mapper) {
+      ObjectMapper mapper,
+      PlatformTransactionManager transactionManager) {
     this.entries = entries;
     this.versions = versions;
     this.recorder = recorder;
     this.mapper = mapper;
+    this.tx = new TransactionTemplate(transactionManager);
+    this.requiresNew = new TransactionTemplate(transactionManager);
+    this.requiresNew.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
   }
 
   /** 分时段倍率窗口。 */
@@ -75,7 +86,7 @@ public class PricingService {
   /** 与 muniu 管理视图对齐的价目形态。 */
   public record PricingEnvelope(List<PricingView> pricing) {}
 
-  @Transactional
+  /** 价目新增/替换;并发同 alias 由唯一索引兜底,败方在新事务按 upsert 语义转更新路径。 */
   public void upsert(String alias, UpsertCommand cmd) {
     String reason = ChangeReason.require(cmd.reason());
     validateMultiplier(cmd.timeWindows());
@@ -88,24 +99,49 @@ public class PricingService {
             cmd.outputCredits(),
             cmd.timezone(),
             windowsJson);
-    String action;
-    if (entries.existsById(alias)) {
-      entries.findById(alias).orElseThrow().update(draft);
-      action = AuditActions.PRICING_UPDATE;
-    } else {
-      entries.save(PricingEntryEntity.create(alias, draft));
-      action = AuditActions.PRICING_CREATE;
+    boolean outerTxActive = TransactionSynchronizationManager.isActualTransactionActive();
+    try {
+      tx.execute(status -> {
+        String action;
+        if (entries.existsById(alias)) {
+          entries.findById(alias).orElseThrow().update(draft);
+          action = AuditActions.PRICING_UPDATE;
+        } else {
+          entries.saveAndFlush(PricingEntryEntity.create(alias, draft));
+          action = AuditActions.PRICING_CREATE;
+        }
+        recordUpsert(alias, cmd.actorSubject(), cmd.actorRole(), reason, action);
+        return Boolean.TRUE;
+      });
+    } catch (DataIntegrityViolationException e) {
+      if (outerTxActive) {
+        throw e; // 外层事务已标记回滚,交由调用方重试。
+      }
+      // 并发同 alias:唯一索引兜底;胜方已建,转更新路径在独立事务完成。
+      requiresNew.execute(status -> {
+        entries
+            .findById(alias)
+            .orElseThrow(() -> new IllegalStateException("价目唯一键竞争但胜方缺失", e))
+            .update(draft);
+        recordUpsert(
+            alias, cmd.actorSubject(), cmd.actorRole(), reason, AuditActions.PRICING_UPDATE);
+        return Boolean.TRUE;
+      });
     }
+  }
+
+  private void recordUpsert(
+      String alias, String actorSubject, String actorRole, String reason, String action) {
     long version = versions.bump();
     recorder.record(
-        AuditActor.user(cmd.actorSubject(), cmd.actorRole()),
+        AuditActor.user(actorSubject, actorRole),
         action,
         TARGET,
         alias,
         null,
         reason,
         Map.of("alias", alias, "version", version),
-        "SUCCESS");
+        AuditResults.SUCCESS);
   }
 
   @Transactional
@@ -124,7 +160,7 @@ public class PricingService {
         null,
         checkedReason,
         Map.of("alias", alias, "version", version),
-        "SUCCESS");
+        AuditResults.SUCCESS);
   }
 
   @Transactional(readOnly = true)

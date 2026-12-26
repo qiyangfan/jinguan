@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { adminList, type PricingView, remove, upsert } from "@/lib/pricing-api";
+import { adminList, type PricingRow, remove, upsert } from "@/lib/pricing-api";
 import { renderWithQuery } from "@/test/render";
 
 import PricingPage from "./PricingPage";
@@ -13,7 +13,7 @@ vi.mock("@/lib/pricing-api", () => ({
   upsert: vi.fn(),
 }));
 
-const PRICING: PricingView = {
+const PRICING: PricingRow = {
   alias: "gpt-4o",
   source: "admin",
   currency: "CNY",

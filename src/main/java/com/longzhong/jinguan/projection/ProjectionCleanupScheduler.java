@@ -3,6 +3,7 @@ package com.longzhong.jinguan.projection;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
+import com.longzhong.jinguan.audit.AuditResults;
 import com.longzhong.jinguan.lease.LeaseService;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -52,7 +53,7 @@ public class ProjectionCleanupScheduler {
                 null,
                 "投影保留期清理",
                 Map.of("purged", purged),
-                "SUCCESS");
+                AuditResults.SUCCESS);
           }
         });
   }

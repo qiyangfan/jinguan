@@ -15,7 +15,9 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,10 @@ public class SnapshotService {
 
   private static final String KONGMING = "kongming";
   private static final String MUNIU = "muniu";
+
+  /** 安全类 section 名称全集:任何进入快照的 section 默认非安全类,归入此集合的才进 security_sections。 */
+  private static final Set<String> SECURITY_SECTION_NAMES =
+      Set.of("tenant_directory", "entitlements", "policy_packages", "key_revocations");
 
   private final ControlVersionService versions;
   private final TenantQueryService tenants;
@@ -80,15 +86,13 @@ public class SnapshotService {
       sections.put("topology", topology.current());
       sections.put("key_revocations", revocations.snapshot());
     }
+    // security_sections 从实际组装结果派生:单一事实来源,新增 section 只改上面一处,
+    // 安全属性由 SECURITY_SECTION_NAMES 声明,不再维护按服务的第二份清单。
+    List<String> securitySections =
+        sections.keySet().stream().filter(SECURITY_SECTION_NAMES::contains).toList();
     String etag = etagOf(version, serviceId, sections);
     ControlSnapshot snapshot =
-        new ControlSnapshot(
-            version,
-            observedAt,
-            serviceId,
-            etag,
-            ControlSnapshot.securitySectionsFor(serviceId),
-            sections);
+        new ControlSnapshot(version, observedAt, serviceId, etag, securitySections, sections);
     String bodyJson = serialize(snapshot);
     return new ControlSnapshot.Signed(
         bodyJson, etag, signer.sign(bodyJson), signer.keyId(), version);

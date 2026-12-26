@@ -66,9 +66,9 @@ class RegistryViewAssembler {
       }
     }
     String health =
-        instanceViews.stream().anyMatch(view -> "ACTIVE".equals(view.health()))
-            ? "ACTIVE"
-            : "STALE";
+        instanceViews.stream().anyMatch(view -> InstanceHealth.ACTIVE.equals(view.health()))
+            ? InstanceHealth.ACTIVE
+            : InstanceHealth.STALE;
     return new RegistryViews.ServiceView(
         serviceId,
         health,
@@ -79,7 +79,9 @@ class RegistryViewAssembler {
   }
 
   String healthOf(Instant lastSeenAt) {
-    return lastSeenAt.plusSeconds(staleAfterSeconds).isAfter(Instant.now()) ? "ACTIVE" : "STALE";
+    return lastSeenAt.plusSeconds(staleAfterSeconds).isAfter(Instant.now())
+        ? InstanceHealth.ACTIVE
+        : InstanceHealth.STALE;
   }
 
   List<String> deserialize(String json) {

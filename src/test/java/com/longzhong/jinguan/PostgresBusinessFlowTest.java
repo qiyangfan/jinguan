@@ -147,7 +147,7 @@ class PostgresBusinessFlowTest {
     String suffix = suffix();
     String subject = newUser("pg-pay-" + suffix);
     var order = payments.createOrder("mock", subject, 500L, "CNY");
-    String orderId = String.valueOf(order.get("orderId"));
+    String orderId = order.orderId();
     PaymentProvider.CallbackPayload callback =
         new PaymentProvider.CallbackPayload(orderId, "mock-" + orderId, "PAID", "mock-signature");
     var callbacks =
@@ -156,10 +156,7 @@ class PostgresBusinessFlowTest {
             () -> payments.handleCallback("mock", orderId, callback));
     assertTrue(callbacks.stream().allMatch(outcome -> outcome.error() == null), "并发回调不得抛错");
     List<Boolean> replayed =
-        callbacks.stream()
-            .map(outcome -> Boolean.TRUE.equals(outcome.value().get("replayed")))
-            .sorted()
-            .toList();
+        callbacks.stream().map(outcome -> outcome.value().replayed()).sorted().toList();
 
     assertEquals(List.of(false, true), replayed, "并发回调恰一次置付、一次重放");
     assertEquals(500L, wallet.balance(subject), "支付金额只入账一次");

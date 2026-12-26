@@ -5,7 +5,6 @@ import type { components } from "./api-types.gen";
 
 type Schemas = components["schemas"];
 export type CreditRequest = Schemas["CreditRequest"];
-export type DebitRequest = Schemas["DebitRequest"];
 
 export interface WalletBalanceOut {
   subject: string;
@@ -35,8 +34,4 @@ export function adminCredit(
   req: CreditRequest,
 ): Promise<{ refId: string; balanceCredits: number }> {
   return unwrap(client.POST("/wallet/admin/credit", { body: req }));
-}
-
-export function adminDebit(req: DebitRequest): Promise<{ refId: string; balanceCredits: number }> {
-  return unwrap(client.POST("/wallet/admin/debit", { body: req }));
 }

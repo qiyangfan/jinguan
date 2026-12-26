@@ -2,7 +2,7 @@
 
 import { client, unwrap, unwrapEtag } from "./api";
 
-export interface KeyRef {
+interface KeyRef {
   env: string;
   weight: number;
 }
@@ -16,7 +16,7 @@ export interface ProviderDef {
   priority: number;
 }
 
-export interface RouteCandidate {
+interface RouteCandidate {
   provider: string;
   model: string;
   priority: number;
