@@ -1,7 +1,5 @@
 package com.longzhong.jinguan.serviceidentity;
 
-import com.longzhong.jinguan.alerts.AlertService;
-import com.longzhong.jinguan.alerts.AlertTypes;
 import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
@@ -16,6 +14,7 @@ import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /** 服务身份拒绝:统一 401/403 语义、审计与去重告警。 */
@@ -26,13 +25,13 @@ class ServiceAuthRejector {
 
   private final ServiceAuthProperties properties;
   private final AuditRecorder recorder;
-  private final AlertService alerts;
+  private final ApplicationEventPublisher events;
 
   ServiceAuthRejector(
-      ServiceAuthProperties properties, AuditRecorder recorder, AlertService alerts) {
+      ServiceAuthProperties properties, AuditRecorder recorder, ApplicationEventPublisher events) {
     this.properties = properties;
     this.recorder = recorder;
-    this.alerts = alerts;
+    this.events = events;
   }
 
   DomainException reject(
@@ -56,15 +55,7 @@ class ServiceAuthRejector {
         reason,
         summary,
         AuditResults.DENIED);
-    alerts.raise(
-        AlertTypes.AUTH_FAILURE,
-        "WARNING",
-        "service-auth",
-        null,
-        serviceId,
-        "auth:" + subject + ":" + reason,
-        Map.of("reason", reason, "scope", scope == null ? "" : scope),
-        "docs/service-identity-runbook.md");
+    events.publishEvent(new ServiceAuthRejectedEvent(serviceId, scope, reason));
     log.warn("服务身份拒绝 service={} reason={}", subject, reason);
     return unauthorized ? new UnauthorizedException(reason) : new ForbiddenException(reason);
   }

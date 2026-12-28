@@ -34,25 +34,31 @@ class TenantOnboardBlueprint implements SagaBlueprint {
             sagaId, 1, SagaStatus.STEP_CREATE_TENANT, SagaStatus.STEP_ADMIN, null, null, "{}"),
         SagaStepEntity.define(
             sagaId, 2, SagaStatus.STEP_BIND_PLAN, SagaStatus.STEP_ADMIN, null, null, "{}"),
-        SagaStepEntity.define(
+        SagaStepEntity.defineService(
             sagaId,
             3,
             SagaStatus.STEP_TENANT_PROVISION,
-            SagaStatus.STEP_SERVICE,
+            SagaRules.SERVICE_KONGMING,
             SagaStatus.ACTION_TENANT_PROVISION,
             1,
+            codec.serialize(Map.of(SagaStatus.PARAM_TENANT_KEY, validated.tenantKey())),
+            SagaStatus.ACTION_TENANT_DEPROVISION,
+            1,
             codec.serialize(Map.of(SagaStatus.PARAM_TENANT_KEY, validated.tenantKey()))),
-        SagaStepEntity.define(
+        SagaStepEntity.defineService(
             sagaId,
             4,
             SagaStatus.STEP_PLAN_APPLY,
-            SagaStatus.STEP_SERVICE,
+            SagaRules.SERVICE_MUNIU,
             SagaStatus.ACTION_PLAN_APPLY,
             1,
             codec.serialize(
                 Map.of(
                     SagaStatus.PARAM_TENANT_KEY, validated.tenantKey(),
-                    SagaStatus.PARAM_PLAN_KEY, validated.planKey()))));
+                    SagaStatus.PARAM_PLAN_KEY, validated.planKey())),
+            SagaStatus.ACTION_PLAN_REVERT,
+            1,
+            codec.serialize(Map.of(SagaStatus.PARAM_TENANT_KEY, validated.tenantKey()))));
   }
 
   private static String stringParam(Map<String, Object> params, String key) {

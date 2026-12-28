@@ -228,6 +228,10 @@ saga_steps:
   error character varying
   started_at timestamp without time zone
   finished_at timestamp without time zone
+  service_id character varying
+  compensation_action character varying
+  compensation_schema_version integer
+  compensation_params_json text
 scheduler_leases:
   name character varying NOT NULL
   owner character varying NOT NULL

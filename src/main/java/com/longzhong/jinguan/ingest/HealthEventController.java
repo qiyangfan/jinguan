@@ -48,7 +48,7 @@ public class HealthEventController {
     if (!STATUSES.contains(status)) {
       throw new IllegalArgumentException("status 只能是 UP/DEGRADED");
     }
-    UsageEventService.requireOwnService(principal.serviceId(), serviceId);
+    principal.requireOwnService(serviceId);
     RegistryViews.HeartbeatAck ack = registry.heartbeat(principal, serviceId, instanceId);
     if (!"UP".equals(status)) {
       recorder.record(

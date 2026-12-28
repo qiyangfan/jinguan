@@ -171,7 +171,7 @@ public class SagaService {
   private boolean submitServiceStep(ControlSagaEntity saga, SagaStepEntity step) {
     SagaCommandGateway.SubmitResult submit =
         commands.submit(
-            SagaRules.serviceIdOf(step.getAction()),
+            SagaRules.serviceIdOf(step),
             step.getAction(),
             step.getActionSchemaVersion(),
             codec.parseNode(step.getParamsJson()),
@@ -243,9 +243,9 @@ public class SagaService {
 
   private boolean compensateServiceStep(
       ControlSagaEntity saga, SagaStepEntity step, Map<String, Object> context) {
-    String compensationAction = SagaRules.compensationActionOf(step.getAction());
-    if (compensationAction == null) {
-      transitions.block(saga, step, "服务步骤缺少补偿动作: " + step.getAction());
+    SagaRules.CompensationSpec compensation = SagaRules.compensationOf(step, codec, context);
+    if (compensation == null) {
+      transitions.block(saga, step, "服务步骤缺少补偿描述: " + step.getAction());
       return false;
     }
     String contextKey = SagaStatus.CONTEXT_COMPENSATION_PREFIX + step.getSeq();
@@ -253,10 +253,10 @@ public class SagaService {
     if (compensationCommandId == null) {
       SagaCommandGateway.SubmitResult submit =
           commands.submit(
-              SagaRules.serviceIdOf(step.getAction()),
-              compensationAction,
-              1,
-              SagaRules.compensationParams(codec, context),
+              SagaRules.serviceIdOf(step),
+              compensation.action(),
+              compensation.schemaVersion(),
+              compensation.params(),
               "saga 补偿 " + step.getAction(),
               SAGA_ACTOR_PREFIX + saga.getId(),
               SAGA_ACTOR_PREFIX + saga.getId() + ":comp:" + step.getSeq());

@@ -3,6 +3,7 @@ package com.longzhong.jinguan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.longzhong.jinguan.ingest.UsageEventService;
+import com.longzhong.jinguan.ingest.UsageMaintenanceService;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -28,6 +29,7 @@ import org.springframework.test.context.TestPropertySource;
 class UsageEventPurgeBatchIntegrationTest extends ControlTestSupport {
 
   @Autowired UsageEventService usageEvents;
+  @Autowired UsageMaintenanceService usageMaintenance;
   @Autowired JdbcTemplate jdbc;
 
   @Test
@@ -49,7 +51,7 @@ class UsageEventPurgeBatchIntegrationTest extends ControlTestSupport {
               occurredAt));
     }
     usageEvents.accept("kongming", inputs);
-    assertEquals(5, usageEvents.aggregatePending(), "预置事件应全部聚合");
+    assertEquals(5, usageMaintenance.aggregatePending(), "预置事件应全部聚合");
     usageEvents.accept(
         "kongming",
         List.of(
@@ -65,7 +67,7 @@ class UsageEventPurgeBatchIntegrationTest extends ControlTestSupport {
                 "LLM",
                 occurredAt)));
 
-    int purged = usageEvents.purgeAggregated(Instant.now().plus(1, ChronoUnit.DAYS));
+    int purged = usageMaintenance.purgeAggregated(Instant.now().plus(1, ChronoUnit.DAYS));
 
     assertEquals(5, purged, "5 条已聚合事件须跨 2 条一批全部删除");
     Integer aggregatedLeft =

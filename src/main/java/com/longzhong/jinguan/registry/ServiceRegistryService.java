@@ -5,7 +5,6 @@ import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
 import com.longzhong.jinguan.audit.AuditResults;
 import com.longzhong.jinguan.common.ConflictException;
-import com.longzhong.jinguan.common.ForbiddenException;
 import com.longzhong.jinguan.common.NotFoundException;
 import com.longzhong.jinguan.serviceidentity.ServicePrincipal;
 import java.time.Instant;
@@ -54,7 +53,7 @@ public class ServiceRegistryService {
   /** 注册/更新实例;payload 已由控制器做过字段白名单校验。 */
   @Transactional(rollbackFor = Exception.class)
   public RegistryViews.ServiceView register(ServicePrincipal principal, RegisterRequest request) {
-    requireOwnService(principal, request.serviceId());
+    principal.requireOwnService(request.serviceId());
     List<String> capabilities = normalize(request.capabilities(), "capabilities");
     List<String> adminCapabilities = normalize(request.adminCapabilities(), "adminCapabilities");
     String capabilitiesJson = serialize(capabilities);
@@ -113,7 +112,7 @@ public class ServiceRegistryService {
   @Transactional(rollbackFor = Exception.class)
   public RegistryViews.HeartbeatAck heartbeat(
       ServicePrincipal principal, String serviceId, String instanceId) {
-    requireOwnService(principal, serviceId);
+    principal.requireOwnService(serviceId);
     if (StringUtils.isBlank(instanceId)) {
       throw new IllegalArgumentException("instanceId 必填");
     }
@@ -170,12 +169,6 @@ public class ServiceRegistryService {
         instances.findAllByOrderByServiceIdAscInstanceIdAsc().stream()
             .filter(instance -> serviceId.equals(instance.getServiceId()))
             .toList());
-  }
-
-  private static void requireOwnService(ServicePrincipal principal, String serviceId) {
-    if (serviceId == null || !serviceId.equals(principal.serviceId())) {
-      throw new ForbiddenException("服务身份与目标服务不一致");
-    }
   }
 
   private static List<String> normalize(List<String> values, String field) {

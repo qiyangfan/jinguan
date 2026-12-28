@@ -4,7 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.longzhong.jinguan.ingest.UsageAggregateQuery;
-import com.longzhong.jinguan.ingest.UsageEventService;
+import com.longzhong.jinguan.ingest.UsageAggregateQueryService;
+import com.longzhong.jinguan.ingest.UsageMaintenanceService;
 import com.longzhong.jinguan.ingest.UsageRecordRepository;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -37,7 +38,8 @@ import tools.jackson.databind.JsonNode;
 })
 class UsageEventModelIntegrationTest extends ControlTestSupport {
 
-  @Autowired UsageEventService usageEvents;
+  @Autowired UsageMaintenanceService usageMaintenance;
+  @Autowired UsageAggregateQueryService usageAggregates;
   @Autowired UsageRecordRepository usageRecords;
   @Autowired JdbcTemplate jdbc;
 
@@ -108,15 +110,15 @@ class UsageEventModelIntegrationTest extends ControlTestSupport {
             + now
             + "\"}]}");
 
-    expectTrue(usageEvents.aggregatePending() >= 3, "三条事件应被聚合");
+    expectTrue(usageMaintenance.aggregatePending() >= 3, "三条事件应被聚合");
     LocalDate today = LocalDate.now(ZoneOffset.UTC);
     var byModel =
-        usageEvents.queryAggregates(
+        usageAggregates.queryAggregates(
             new UsageAggregateQuery(today, today, "kongming", "t-agg", "sub-agg", "model-a"));
     assertEquals(1, byModel.size(), "模型过滤只返回一个桶");
     assertEquals(3, byModel.getFirst().quantity(), "model-a 只累计自己的数量");
     var all =
-        usageEvents.queryAggregates(
+        usageAggregates.queryAggregates(
             new UsageAggregateQuery(today, today, "kongming", "t-agg", "sub-agg", null));
     assertEquals(3, all.size(), "LLM 按模型分桶,产品事件独立");
 
@@ -152,14 +154,14 @@ class UsageEventModelIntegrationTest extends ControlTestSupport {
                 + "\"model\":\"d\",\"occurredAt\":\""
                 + now
                 + "\"}]}"));
-    expectTrue(usageEvents.aggregatePending() >= 2, "碰撞用例事件应被聚合");
+    expectTrue(usageMaintenance.aggregatePending() >= 2, "碰撞用例事件应被聚合");
 
     LocalDate today = LocalDate.now(ZoneOffset.UTC);
     var left =
-        usageEvents.queryAggregates(
+        usageAggregates.queryAggregates(
             new UsageAggregateQuery(today, today, "kongming", "a|b", "c", "d"));
     var right =
-        usageEvents.queryAggregates(
+        usageAggregates.queryAggregates(
             new UsageAggregateQuery(today, today, "kongming", "a", "b|c", "d"));
     assertEquals(1, left.size(), "含分隔符的租户独立成桶");
     assertEquals(3, left.getFirst().quantity(), "左桶数量不得被串键合并");
@@ -237,21 +239,21 @@ class UsageEventModelIntegrationTest extends ControlTestSupport {
                     + "\"}]}"));
       }
     }
-    expectTrue(usageEvents.aggregatePending() >= 12, "12 条事件应被聚合");
+    expectTrue(usageMaintenance.aggregatePending() >= 12, "12 条事件应被聚合");
 
     LocalDate today = LocalDate.now(ZoneOffset.UTC);
     // 12 个聚合桶,只取前 5 行:验证行数上限在仓储层生效。(同库其他测试可能留下同日桶,只断上限。)
     var capped =
-        usageEvents.queryAggregates(
+        usageAggregates.queryAggregates(
             new UsageAggregateQuery(today, today, null, null, null, null), 5);
     assertTrue(capped.size() <= 5, "limit=5 时不得返回超过 5 行");
     var uncapped =
-        usageEvents.queryAggregates(
+        usageAggregates.queryAggregates(
             new UsageAggregateQuery(today, today, "kongming", "t-push", "sub-push", null));
     assertEquals(4, uncapped.size(), "缺省上限返回该主体全部 4 个模型桶");
     // 过滤条件命中时只返回匹配桶:验证过滤在 SQL 层下推而非内存过滤。
     var filtered =
-        usageEvents.queryAggregates(
+        usageAggregates.queryAggregates(
             new UsageAggregateQuery(today, today, "kongming", "t-push", "sub-push", "m2"), 1000);
     assertEquals(1, filtered.size(), "model 过滤只返回一个桶");
     assertEquals(6, filtered.getFirst().quantity(), "m2 累计自身三条数量 1+2+3");

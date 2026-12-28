@@ -12,15 +12,15 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("hasRole('ADMIN')")
 public class UsageAggregateAdminController {
 
-  private final UsageEventService usageEvents;
+  private final UsageAggregateQueryService usageAggregates;
 
-  public UsageAggregateAdminController(UsageEventService usageEvents) {
-    this.usageEvents = usageEvents;
+  public UsageAggregateAdminController(UsageAggregateQueryService usageAggregates) {
+    this.usageAggregates = usageAggregates;
   }
 
   @GetMapping("/admin/usage-aggregates")
-  public List<UsageEventService.AggregateView> aggregates(
+  public List<UsageAggregateQueryService.AggregateView> aggregates(
       @ParameterObject @ModelAttribute UsageAggregateQuery query) {
-    return usageEvents.queryAggregates(query);
+    return usageAggregates.queryAggregates(query);
   }
 }

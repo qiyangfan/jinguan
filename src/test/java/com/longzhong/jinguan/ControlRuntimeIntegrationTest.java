@@ -47,7 +47,7 @@ class ControlRuntimeIntegrationTest extends ControlTestSupport {
   @Autowired com.longzhong.jinguan.command.CommandMaintenanceService commandMaintenance;
   @Autowired com.longzhong.jinguan.saga.SagaService sagaService;
   @Autowired com.longzhong.jinguan.saga.SagaQueryService sagaQuery;
-  @Autowired com.longzhong.jinguan.ingest.UsageEventService usageEventService;
+  @Autowired com.longzhong.jinguan.ingest.UsageMaintenanceService usageMaintenance;
   @Autowired com.longzhong.jinguan.audit.AuditRetentionService auditRetentionService;
 
   String adminToken;
@@ -399,8 +399,8 @@ class ControlRuntimeIntegrationTest extends ControlTestSupport {
   @Test
   @Order(6)
   void usageAggregationKeepsUnaggregatedEvents() throws Exception {
-    expectTrue(usageEventService.aggregatePending() >= 1, "首轮应聚合待处理事件");
-    expectTrue(usageEventService.aggregatePending() == 0, "幂等:第二轮无事可做");
+    expectTrue(usageMaintenance.aggregatePending() >= 1, "首轮应聚合待处理事件");
+    expectTrue(usageMaintenance.aggregatePending() == 0, "幂等:第二轮无事可做");
     String keepEvent =
         "{\"events\":[{\"eventId\":\"evt-keep\",\"tenantKey\":\"t1\","
             + "\"metric\":\"bot.keep\",\"quantity\":1,\"unit\":\"count\","
@@ -408,7 +408,7 @@ class ControlRuntimeIntegrationTest extends ControlTestSupport {
             + Instant.now().minusSeconds(3600)
             + "\"}]}";
     expectStatus(200, servicePost("kongming", "/ingest/events", keepEvent));
-    usageEventService.purgeAggregated(Instant.now().plus(1, ChronoUnit.DAYS));
+    usageMaintenance.purgeAggregated(Instant.now().plus(1, ChronoUnit.DAYS));
     Integer kept =
         jdbc.queryForObject(
             "SELECT COUNT(*) FROM usage_events WHERE metric = 'bot.keep'", Integer.class);
@@ -521,6 +521,81 @@ class ControlRuntimeIntegrationTest extends ControlTestSupport {
 
   @Test
   @Order(9)
+  void sagaLegacyStepsWithoutPersistedContractStillAdvanceAndCompensate() throws Exception {
+    // 模拟 V35 之前落库的旧步骤:无 service_id 与补偿列;推进与补偿须按动作推导兼容执行。
+    String sagaId = "saga-legacy-contract";
+    jdbc.update(
+        """
+        INSERT INTO control_sagas (id, saga_type, idempotency_key, status, context_json,
+          created_at, updated_at)
+        VALUES (?, 'tenant_onboard', ?, 'RUNNING', '{"tenantKey":"t-legacy"}',
+          CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        """,
+        sagaId,
+        sagaId);
+    jdbc.update(
+        """
+        INSERT INTO saga_steps (id, saga_id, seq, name, kind, action, action_schema_version,
+          params_json, command_id, status, attempts)
+        VALUES (?, ?, 1, 'provision', 'SERVICE_COMMAND', 'tenant_provision', 1,
+          '{"tenant_key":"t-legacy"}', NULL, 'PENDING', 0)
+        """,
+        "step-legacy-provision",
+        sagaId);
+    jdbc.update(
+        """
+        INSERT INTO saga_steps (id, saga_id, seq, name, kind, action, action_schema_version,
+          params_json, command_id, status, attempts)
+        VALUES (?, ?, 2, 'plan', 'SERVICE_COMMAND', 'plan_apply', 1,
+          '{"tenant_key":"t-legacy","plan_key":"pro"}', NULL, 'PENDING', 0)
+        """,
+        "step-legacy-plan",
+        sagaId);
+
+    sagaService.advance(sagaId);
+    var provision =
+        jdbc.queryForMap(
+            "SELECT service_id, action, action_schema_version FROM control_commands"
+                + " WHERE idempotency_key = ?",
+            "saga:" + sagaId + ":step:1");
+    expectTrue(
+        "kongming".equals(provision.get("service_id"))
+            && "tenant_provision".equals(provision.get("action")),
+        "旧步骤应按动作推导提交到 kongming");
+
+    claimAndAck("kongming", "SUCCEEDED", null);
+    sagaService.advance(sagaId);
+    var plan =
+        jdbc.queryForMap(
+            "SELECT service_id, action FROM control_commands WHERE idempotency_key = ?",
+            "saga:" + sagaId + ":step:2");
+    expectTrue(
+        "muniu".equals(plan.get("service_id")) && "plan_apply".equals(plan.get("action")),
+        "旧 plan 步骤应推导提交到 muniu");
+
+    claimAndAck("muniu", "FAILED", "旧行兼容演练失败");
+    sagaService.advance(sagaId);
+    var deprovision =
+        jdbc.queryForMap(
+            "SELECT service_id, action, action_schema_version, params_json"
+                + " FROM control_commands WHERE idempotency_key = ?",
+            "saga:" + sagaId + ":comp:1");
+    expectTrue(
+        "kongming".equals(deprovision.get("service_id"))
+            && "tenant_deprovision".equals(deprovision.get("action"))
+            && Integer.valueOf(1).equals(deprovision.get("action_schema_version"))
+            && String.valueOf(deprovision.get("params_json")).contains("t-legacy"),
+        "旧步骤补偿应按动作推导出 deprovision 并携带上下文租户键");
+
+    claimAndAck("kongming", "SUCCEEDED", null);
+    sagaService.advance(sagaId);
+    expectTrue("COMPENSATED".equals(sagaQuery.view(sagaId).status()), "旧步骤流程应能补偿完成");
+    jdbc.update("DELETE FROM saga_steps WHERE saga_id = ?", sagaId);
+    jdbc.update("DELETE FROM control_sagas WHERE id = ?", sagaId);
+  }
+
+  @Test
+  @Order(10)
   void serviceOutageLeavesSagaPendingThenBlocksAndCloseRequiresReason() throws Exception {
     MvcResult started =
         adminPost(
@@ -555,7 +630,7 @@ class ControlRuntimeIntegrationTest extends ControlTestSupport {
   }
 
   @Test
-  @Order(10)
+  @Order(11)
   void auditRetentionArchivesBeforePurge() throws Exception {
     String oldId = "00000000-0000-0000-0000-00000000dead";
     jdbc.update(

@@ -37,6 +37,18 @@ public class SagaStepEntity {
   @Column(name = "params_json", columnDefinition = "TEXT")
   private String paramsJson;
 
+  @Column(name = "service_id", length = 64)
+  private String serviceId;
+
+  @Column(name = "compensation_action", length = 64)
+  private String compensationAction;
+
+  @Column(name = "compensation_schema_version")
+  private Integer compensationSchemaVersion;
+
+  @Column(name = "compensation_params_json", columnDefinition = "TEXT")
+  private String compensationParamsJson;
+
   @Column(name = "command_id", length = 36)
   private String commandId;
 
@@ -77,6 +89,26 @@ public class SagaStepEntity {
     entity.paramsJson = paramsJson;
     entity.status = "PENDING";
     entity.attempts = 0;
+    return entity;
+  }
+
+  static SagaStepEntity defineService(
+      String sagaId,
+      int seq,
+      String name,
+      String serviceId,
+      String action,
+      int actionSchemaVersion,
+      String paramsJson,
+      String compensationAction,
+      int compensationSchemaVersion,
+      String compensationParamsJson) {
+    SagaStepEntity entity =
+        define(sagaId, seq, name, SagaStatus.STEP_SERVICE, action, actionSchemaVersion, paramsJson);
+    entity.serviceId = serviceId;
+    entity.compensationAction = compensationAction;
+    entity.compensationSchemaVersion = compensationSchemaVersion;
+    entity.compensationParamsJson = compensationParamsJson;
     return entity;
   }
 
@@ -147,6 +179,22 @@ public class SagaStepEntity {
 
   public String getParamsJson() {
     return paramsJson;
+  }
+
+  public String getServiceId() {
+    return serviceId;
+  }
+
+  public String getCompensationAction() {
+    return compensationAction;
+  }
+
+  public Integer getCompensationSchemaVersion() {
+    return compensationSchemaVersion;
+  }
+
+  public String getCompensationParamsJson() {
+    return compensationParamsJson;
   }
 
   public String getCommandId() {

@@ -15,15 +15,15 @@ public class UsageAggregationScheduler {
   private static final String AGGREGATE_LEASE = "usage-aggregation";
   private static final String RETENTION_LEASE = "usage-raw-retention";
 
-  private final UsageEventService usageEvents;
+  private final UsageMaintenanceService usageMaintenance;
   private final LeaseService leases;
   private final int retentionDays;
 
   public UsageAggregationScheduler(
-      UsageEventService usageEvents,
+      UsageMaintenanceService usageMaintenance,
       LeaseService leases,
       @Value("${jinguan.usage.raw-retention-days:90}") int retentionDays) {
-    this.usageEvents = usageEvents;
+    this.usageMaintenance = usageMaintenance;
     this.leases = leases;
     this.retentionDays = retentionDays;
   }
@@ -33,7 +33,7 @@ public class UsageAggregationScheduler {
       initialDelayString = "${jinguan.usage.aggregate-initial-delay-seconds:60}",
       timeUnit = java.util.concurrent.TimeUnit.SECONDS)
   public void aggregate() {
-    leases.run(AGGREGATE_LEASE, Duration.ofMinutes(5), usageEvents::aggregatePending);
+    leases.run(AGGREGATE_LEASE, Duration.ofMinutes(5), usageMaintenance::aggregatePending);
   }
 
   @Scheduled(
@@ -44,6 +44,7 @@ public class UsageAggregationScheduler {
     leases.run(
         RETENTION_LEASE,
         Duration.ofMinutes(30),
-        () -> usageEvents.purgeAggregated(Instant.now().minus(retentionDays, ChronoUnit.DAYS)));
+        () ->
+            usageMaintenance.purgeAggregated(Instant.now().minus(retentionDays, ChronoUnit.DAYS)));
   }
 }
