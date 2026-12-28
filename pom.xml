@@ -23,7 +23,7 @@
     <spotless.version>3.12.0</spotless.version>
     <jacoco.version>0.8.16</jacoco.version>
     <maven-pmd.version>3.28.0</maven-pmd.version>
-    <maven-enforcer.version>3.7.0</maven-enforcer.version>
+    <maven-enforcer.version>3.8.0</maven-enforcer.version>
     <spotbugs.version>4.10.5.0</spotbugs.version>
     <cyclonedx.version>2.9.3</cyclonedx.version>
     <springdoc.version>3.3.1</springdoc.version>
