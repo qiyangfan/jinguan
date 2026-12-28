@@ -232,10 +232,7 @@ function DataListCards<T>({
               rows={detailColumns.map((column) => ({
                 label: column.cardHeader?.(row) ?? column.header,
                 value: renderCell(column, row),
-                valueClassName: cn(
-                  column.cellClassName,
-                  column.numeric && "tabular-nums text-left",
-                ),
+                valueClassName: cn(column.cellClassName, column.numeric && "tabular-nums"),
               }))}
             />
           </div>

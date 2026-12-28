@@ -96,7 +96,7 @@ export default function PaymentsPage() {
   }
 
   return (
-    <section className="space-y-6">
+    <section className="space-y-4">
       <PageHeader title="支付" description="当前为演示渠道,不产生真实扣款" />
 
       <Card>

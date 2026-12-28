@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** 告警投递记录保留清理:只清理终态记录,清理留审计。 */
 @Service
+@SuppressWarnings("PMD.DoNotUseThreads") // 调度任务以线程中断作为协作停止信号
 public class AlertRetentionService {
 
   private final AlertEventRepository repository;
@@ -22,11 +23,14 @@ public class AlertRetentionService {
     this.recorder = recorder;
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public int purgeTerminal(Instant cutoff) {
+    if (Thread.currentThread().isInterrupted()) {
+      return 0;
+    }
     List<AlertEventEntity> expired =
         repository.findByStatusInAndCreatedAtBefore(AlertStatus.TERMINAL, cutoff);
-    if (expired.isEmpty()) {
+    if (expired.isEmpty() || Thread.currentThread().isInterrupted()) {
       return 0;
     }
     repository.deleteAll(expired);

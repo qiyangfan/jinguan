@@ -5,7 +5,9 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
+import org.springframework.util.CollectionUtils;
 
 /** 配额维度校验:维度/单位/限值显式,维度唯一。 */
 @Component
@@ -15,7 +17,7 @@ class QuotaValidation {
   private static final int MAX_UNIT_LENGTH = 32;
 
   List<EntitlementViews.QuotaView> normalizeQuotas(List<EntitlementViews.QuotaView> input) {
-    if (input == null || input.isEmpty()) {
+    if (CollectionUtils.isEmpty(input)) {
       return List.of();
     }
     if (input.size() > MAX_QUOTAS) {
@@ -48,7 +50,7 @@ class QuotaValidation {
   }
 
   private static String requireUnit(EntitlementViews.QuotaView quota) {
-    if (quota.unit() == null || quota.unit().isBlank() || quota.unit().length() > MAX_UNIT_LENGTH) {
+    if (StringUtils.isBlank(quota.unit()) || quota.unit().length() > MAX_UNIT_LENGTH) {
       throw new IllegalArgumentException("配额 unit 必填且不超过 32 字符");
     }
     return quota.unit();

@@ -2,6 +2,8 @@ package com.longzhong.jinguan;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.longzhong.jinguan.audit.AuditActor;
+import com.longzhong.jinguan.audit.AuditRecorder;
 import com.longzhong.jinguan.security.SigningKeys;
 import java.nio.charset.StandardCharsets;
 import java.security.Signature;
@@ -45,6 +47,7 @@ class ControlPlaneFlowIntegrationTest extends ControlTestSupport {
 
   @Autowired SigningKeys signingKeys;
   @Autowired JdbcTemplate jdbc;
+  @Autowired AuditRecorder auditRecorder;
 
   String adminToken;
   String userToken;
@@ -418,9 +421,19 @@ class ControlPlaneFlowIntegrationTest extends ControlTestSupport {
   @Order(10)
   void auditExportIsAdminOnlyAndAudited() throws Exception {
     expectStatus(403, adminGet(userToken, "/admin/audit-events/export.csv"));
+    auditRecorder.record(
+        AuditActor.user("formula-test", "ADMIN"),
+        "FORMULA_TEST",
+        "audit",
+        "test",
+        null,
+        "=1+1",
+        null,
+        "SUCCESS");
     MvcResult exported = adminGet(adminToken, "/admin/audit-events/export.csv");
     expectStatus(200, exported);
     expectTextContains(exported, "occurred_at,actor");
+    expectTextContains(exported, "\"'=1+1\"");
     MvcResult audits = adminGet(adminToken, "/admin/audit-events?action=AUDIT_EXPORT");
     expectTrue(body(audits).size() >= 1, "导出必须留只读审计");
     expectNotContains(audits, "password");
@@ -431,6 +444,37 @@ class ControlPlaneFlowIntegrationTest extends ControlTestSupport {
     verifier.initVerify(signingKeys.active().toRSAPublicKey());
     verifier.update(payload.getBytes(StandardCharsets.UTF_8));
     return verifier.verify(Base64.getDecoder().decode(signature));
+  }
+
+  /** 序列化时访问 getter 抛错,用来触发审计摘要回退。 */
+  private static final class BrokenSummaryBean {
+    public String getBroken() {
+      throw new IllegalStateException("boom");
+    }
+  }
+
+  @Test
+  @Order(12)
+  void auditFallbackSummaryEscapesKeysAsValidJson() throws Exception {
+    java.util.Map<String, Object> summary = new java.util.LinkedHashMap<>();
+    summary.put("bad\"key\\x", new BrokenSummaryBean());
+    String id =
+        auditRecorder.record(
+            AuditActor.user("fallback", "ADMIN"),
+            "FALLBACK_TEST",
+            "audit",
+            "test",
+            null,
+            "fallback",
+            summary,
+            "SUCCESS");
+    String summaryJson =
+        jdbc.queryForObject(
+            "SELECT summary_json FROM control_audit_log WHERE id = ?", String.class, id);
+    tools.jackson.databind.JsonNode parsed = json.readTree(summaryJson);
+    expectTrue(
+        "***".equals(parsed.path("bad\"key\\x").asString()),
+        "回退摘要必须转义键名并保持合法 JSON: " + summaryJson);
   }
 
   @Test

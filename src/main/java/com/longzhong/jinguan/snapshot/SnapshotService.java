@@ -70,7 +70,10 @@ public class SnapshotService {
   }
 
   /** 构建签名后的快照;版本/观察时间/投影在同一只读事务内读取,ETag 与签名基于同一份字节。 */
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  @Transactional(
+      readOnly = true,
+      isolation = Isolation.REPEATABLE_READ,
+      rollbackFor = Exception.class)
   public ControlSnapshot.Signed build(String serviceId) {
     final long version = versions.current();
     final Instant observedAt = versions.observedAt();

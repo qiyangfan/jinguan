@@ -28,7 +28,7 @@ public class RefreshTokenService {
   }
 
   /** 记录一枚新签发的 refresh 票。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public void record(String jti, String subject, Instant expiresAt) {
     sessions.save(RefreshSession.create(jti, subject, expiresAt));
   }
@@ -37,7 +37,7 @@ public class RefreshTokenService {
    * 消费旧票并轮换。未落库票 fail-closed;宽限窗口内重复提交(并发续期、客户端重试)重签同一后继票;超窗重复提交视为重放,吊销该用户全部会话。返回可下发的 refresh
    * 票,拒绝时为 null。
    */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public String rotate(LoginUser presented) {
     Instant now = Instant.now();
     RefreshSession session = sessions.findById(presented.jti()).orElse(null);
@@ -52,7 +52,7 @@ public class RefreshTokenService {
   }
 
   /** 吊销该用户全部 refresh 会话(登出/改密)。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public void revokeAll(String subject) {
     sessions.revokeAllByUser(subject);
   }

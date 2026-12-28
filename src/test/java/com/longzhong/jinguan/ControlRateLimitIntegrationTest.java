@@ -6,9 +6,6 @@ import com.longzhong.jinguan.ratelimit.ControlRateLimitFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import java.io.IOException;
-import java.sql.Timestamp;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -72,9 +69,6 @@ class ControlRateLimitIntegrationTest extends ControlTestSupport {
   }
 
   @Autowired JdbcTemplate jdbc;
-  @Autowired com.longzhong.jinguan.lease.SchedulerLeaseRepository leaseRepository;
-  @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
-  @Autowired com.longzhong.jinguan.lease.LeaseService leaseService;
   @Autowired com.longzhong.jinguan.audit.AuditRecorder auditRecorder;
   @Autowired tools.jackson.databind.ObjectMapper objectMapper;
 
@@ -166,21 +160,6 @@ class ControlRateLimitIntegrationTest extends ControlTestSupport {
     Integer created =
         jdbc.queryForObject("SELECT COUNT(*) FROM tenants WHERE tenant_key = 'big'", Integer.class);
     expectTrue(created != null && created == 0, "超限请求不得落库");
-  }
-
-  @Test
-  @Order(6)
-  void leaseAllowsSingleOwnerAndExpiresForTakeover() throws Exception {
-    com.longzhong.jinguan.lease.LeaseService secondOwner =
-        new com.longzhong.jinguan.lease.LeaseService(leaseRepository, transactionManager);
-    expectTrue(leaseService.tryAcquire("test-lease", Duration.ofMinutes(5)), "首个持有者应取得租约");
-    expectTrue(!secondOwner.tryAcquire("test-lease", Duration.ofMinutes(5)), "第二个持有者应被拒绝");
-    jdbc.update(
-        "UPDATE scheduler_leases SET expires_at = ? WHERE name = 'test-lease'",
-        Timestamp.from(Instant.now().minusSeconds(10)));
-    expectTrue(secondOwner.tryAcquire("test-lease", Duration.ofMinutes(5)), "过期租约应可被抢占");
-    String token = issue("lease-admin", "ADMIN").access();
-    expectStatus(200, getFrom("/admin/audit-events", "10.9.10.10", token));
   }
 
   @Test

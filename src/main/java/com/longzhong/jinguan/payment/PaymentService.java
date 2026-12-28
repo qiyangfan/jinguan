@@ -46,7 +46,7 @@ public class PaymentService {
   }
 
   /** 创建支付单并由服务端生成订单号。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public CreatedOrderView createOrder(
       String providerName, String subject, long amountCredits, String currency) {
     if (amountCredits <= 0) {
@@ -62,7 +62,7 @@ public class PaymentService {
   }
 
   /** 处理已验签的渠道回调；过期订单拒绝入账，重复回调返回幂等结果。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public CallbackResultView handleCallback(
       String providerName, String orderId, PaymentProvider.CallbackPayload payload) {
     PaymentProvider provider = provider(providerName);
@@ -99,7 +99,7 @@ public class PaymentService {
   }
 
   /** 查询本人订单；非本人订单返回 404。 */
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public OrderQueryView query(String providerName, String orderId, String requesterSubject) {
     MockOrderEntity order = ownedOrder(orderId, requesterSubject);
     return new OrderQueryView(
@@ -110,7 +110,7 @@ public class PaymentService {
   }
 
   /** 查询本人订单，新单在前。 */
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public org.springframework.data.domain.Page<MockOrderEntity> list(
       String subject, int page, int size) {
     return mockOrders.findBySubjectOrderByOrderIdDesc(

@@ -68,7 +68,7 @@ public class TopologyService {
   }
 
   /** 查询当前拓扑；稳定排序保证相同内容生成相同 ETag。 */
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public TopologyPayload current() {
     List<ProviderDef> providerDefs =
         providers.findAll().stream()
@@ -108,7 +108,7 @@ public class TopologyService {
   }
 
   /** 计算当前拓扑的 ETag。 */
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public String currentEtag() {
     return etagOf(current());
   }
@@ -119,7 +119,7 @@ public class TopologyService {
   }
 
   /** 单事务校验并整包替换；model_routes 不可为空，引用须指向已定义的供应商。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public String replaceAll(TopologyPayload next) {
     writer.replace(validator.validate(next));
     // PUT 与下发共用同一排序后的拓扑计算 ETag。

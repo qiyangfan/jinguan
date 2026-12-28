@@ -6,6 +6,7 @@ import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import java.util.List;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,7 +24,7 @@ public class JwtCryptoConfig {
   public SigningKeys signingKeys(
       @Value("${jinguan.security.jwt-keys-dir:}") String keysDir,
       @Value("${jinguan.security.require-persistent-keys:false}") boolean requirePersistentKeys) {
-    if (requirePersistentKeys && (keysDir == null || keysDir.isBlank())) {
+    if (requirePersistentKeys && StringUtils.isBlank(keysDir)) {
       throw new IllegalStateException(
           "启用 require-persistent-keys 时必须配置 jinguan.security.jwt-keys-dir;" + "生产禁止使用进程内临时签名密钥");
     }

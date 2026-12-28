@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,7 +38,7 @@ public class BreakGlassService {
     this.jwt = jwt;
     this.audits = audits;
     this.events = events;
-    this.active = enabled && token != null && !token.isBlank();
+    this.active = enabled && StringUtils.isNotBlank(token);
     this.tokenHash = sha256(token == null ? "" : token);
     this.ttl = Duration.ofMinutes(ttlMinutes);
   }
@@ -47,7 +48,7 @@ public class BreakGlassService {
   }
 
   /** 凭据正确时签发短时 ADMIN access token；错误凭据与未启用一律拒绝。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public String issue(String presentedToken, String sourceIp) {
     if (!active
         || presentedToken == null

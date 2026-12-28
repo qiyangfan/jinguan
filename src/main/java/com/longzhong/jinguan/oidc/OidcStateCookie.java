@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 
 /** OIDC state cookie 的有界多值编码:点分隔、去重、旧单值兼容。 */
 final class OidcStateCookie {
@@ -18,7 +19,7 @@ final class OidcStateCookie {
   /** 解析 cookie 值为 state 列表;空段过滤,旧单值返回单元素。 */
   static List<String> parse(String raw) {
     List<String> states = new ArrayList<>();
-    if (raw == null || raw.isEmpty()) {
+    if (StringUtils.isEmpty(raw)) {
       return states;
     }
     for (String part : raw.split("\\.", -1)) {

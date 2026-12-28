@@ -134,12 +134,12 @@ public class WalletService {
         false);
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public long balance(String subject) {
     return ledger.sumBySubject(subject);
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public Page<LedgerEntryEntity> history(String subject, int page, int size) {
     return ledger.findBySubjectOrderByIdDesc(subject, PageRequest.of(page, Math.min(size, 200)));
   }

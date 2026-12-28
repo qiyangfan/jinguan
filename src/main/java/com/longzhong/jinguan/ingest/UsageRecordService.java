@@ -97,7 +97,7 @@ public class UsageRecordService {
   }
 
   /** 查询用户用量明细，按新到旧分页。 */
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public Page<UsageRecordEntity> byUser(String subject, int page, int size) {
     return records.findBySubjectOrderByIdDesc(subject, PageRequest.of(page, Math.min(size, 200)));
   }

@@ -8,14 +8,17 @@ import { EntityCard } from "@/components/control/entity-card";
 import { FormSheet } from "@/components/control/form-sheet";
 import { ReasonActionDialog } from "@/components/control/reason-action-dialog";
 import { SAGA_STATUS } from "@/components/control/status-meta";
+import { ErrorAlert } from "@/components/error-alert";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useMutationFeedback } from "@/hooks/use-mutation-feedback";
 import { errorDetail } from "@/lib/api";
 import { closeSaga, fetchSaga, fetchSagas, type SagaView, startSaga } from "@/lib/control-api";
+import { formatDateTime } from "@/lib/datetime";
 
 export default function SagasPage() {
   const sagas = useQuery({
@@ -94,7 +97,7 @@ export default function SagasPage() {
               rows={[
                 { label: "租户", value: saga.context?.tenantKey ?? "—" },
                 { label: "原因", value: saga.reason ?? "—" },
-                { label: "更新", value: saga.updatedAt ?? "—" },
+                { label: "更新", value: formatDateTime(saga.updatedAt) },
                 {
                   label: "阻塞原因",
                   value: saga.steps?.find((step) => step.status === "BLOCKED")?.error ?? "—",
@@ -199,15 +202,15 @@ export default function SagasPage() {
           }
         >
           {detail.isLoading ? (
-            <p className="text-sm text-muted-foreground">加载中…</p>
+            <Skeleton className="h-24 w-full" />
           ) : detail.error ? (
-            <p className="text-sm text-destructive">{errorDetail(detail.error)}</p>
+            <ErrorAlert text={errorDetail(detail.error)} />
           ) : (
             <div className="grid gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge meta={SAGA_STATUS} value={detail.data?.status} />
                 <span className="text-xs text-muted-foreground">
-                  更新：{detail.data?.updatedAt ?? "—"}
+                  更新：{formatDateTime(detail.data?.updatedAt)}
                 </span>
               </div>
               {(detail.data?.steps ?? []).map((step) => (

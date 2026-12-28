@@ -38,4 +38,12 @@ describe("LoginPage", () => {
     await waitFor(() => expect(screen.getByText(/统一身份未配置/)).toBeInTheDocument());
     expect(screen.queryByRole("link", { name: "使用统一身份登录" })).not.toBeInTheDocument();
   });
+
+  it("配置检查失败时说明服务暂不可达，不误报为未配置", async () => {
+    fetchMock.mockRejectedValue(new TypeError("network unavailable"));
+    render(<LoginPage />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("无法检查登录配置");
+    expect(screen.queryByText(/统一身份未配置/)).not.toBeInTheDocument();
+  });
 });

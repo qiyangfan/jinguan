@@ -59,7 +59,7 @@ public class CatalogService {
       boolean featured) {}
 
   @SuppressWarnings("PMD.UseObjectForClearerAPI") // 参数均为必填的独立字段,容器对象只增样板
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public CatalogViews.CatalogEntryView create(
       String entryKey,
       String botKey,
@@ -115,7 +115,7 @@ public class CatalogService {
   }
 
   @SuppressWarnings("PMD.UseObjectForClearerAPI") // 参数均为必填的独立字段,容器对象只增样板
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public CatalogViews.CatalogEntryView update(
       String id, EntryInput input, String reason, String actorSubject, String actorRole) {
     validation.requireReason(reason);
@@ -143,7 +143,7 @@ public class CatalogService {
   }
 
   @SuppressWarnings("PMD.UseObjectForClearerAPI") // 参数均为必填的独立字段,容器对象只增样板
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public CatalogViews.CatalogEntryView changeEnabled(
       String id, boolean enabled, String reason, String actorSubject, String actorRole) {
     validation.requireReason(reason);
@@ -165,7 +165,7 @@ public class CatalogService {
     return viewOf(entity, availability.load());
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public List<CatalogViews.CatalogEntryView> list() {
     CatalogAvailability.Index index = availability.load();
     return entries.findAll().stream()
@@ -175,7 +175,7 @@ public class CatalogService {
   }
 
   /** kongming 货架消费的快照:仅启用的条目。 */
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public CatalogViews.CatalogSnapshot snapshot() {
     List<CatalogViews.CatalogEntryRef> refs =
         entries.findAll().stream()

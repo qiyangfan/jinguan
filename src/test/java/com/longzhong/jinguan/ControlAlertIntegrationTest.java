@@ -29,6 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.MethodOrderer;
@@ -51,6 +52,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.ObjectMapper;
 
 /** 告警:运维上报 token、dedup、webhook 签名投递、重试与确认;载荷脱敏。 */
 @org.springframework.boot.test.context.SpringBootTest
@@ -146,6 +148,7 @@ class ControlAlertIntegrationTest extends ControlTestSupport {
   @Autowired AlertService alertService;
   @Autowired AlertDeliveryScheduler deliveryScheduler;
   @Autowired com.longzhong.jinguan.alerts.AlertRetentionService alertRetentionService;
+  @Autowired ObjectMapper mapper;
   @MockitoBean JavaMailSender mailSender;
   @MockitoSpyBean AlertEventRepository alertRepository;
 
@@ -253,7 +256,7 @@ class ControlAlertIntegrationTest extends ControlTestSupport {
     expectTrue(received != null, "webhook 应收到告警");
     String[] parts = received.split("\\|", 3);
     expectTrue(parts[1].startsWith("sha256="), "webhook 必须携带签名");
-    expectTrue(!parts[0].isBlank(), "webhook 必须携带时间戳");
+    expectTrue(StringUtils.isNotBlank(parts[0]), "webhook 必须携带时间戳");
     expectTrue(parts[2].contains("docs/control-ha.md"), "webhook 载荷应含 runbook");
     expectTrue(!parts[2].contains("secret"), "webhook 载荷不得含敏感值");
     expectTrue(
@@ -465,5 +468,45 @@ class ControlAlertIntegrationTest extends ControlTestSupport {
     expectTrue(
         body(adminGet(adminToken, "/admin/audit-events?action=ALERT_PURGE")).size() >= 1,
         "告警清理必须审计");
+  }
+
+  @Test
+  @Order(12)
+  void serializationFallbackEscapesPayloadKeysWithoutLoggingPayloadValues(CapturedOutput output)
+      throws Exception {
+    String dedupKey = "dedup-serialization-fallback";
+    alertService.raise(
+        AlertTypes.CONTRACT_DRIFT,
+        "WARNING",
+        "test",
+        null,
+        null,
+        dedupKey,
+        Map.of("quoted\"key", new FailingPayload("serialization-secret")),
+        null);
+
+    expectTrue(
+        !(output.getOut() + output.getErr()).contains("serialization-secret"), "序列化失败日志不得包含载荷值");
+    String payloadJson =
+        jdbc.queryForObject(
+            "SELECT payload_json FROM alert_events WHERE dedup_key = ?", String.class, dedupKey);
+    var payload = mapper.readTree(Objects.requireNonNull(payloadJson));
+
+    expectTrue(
+        payload.get("quoted\"key") != null && "***".equals(payload.get("quoted\"key").asString()),
+        "序列化失败后的键集回退必须仍是合法 JSON");
+  }
+
+  private static final class FailingPayload {
+
+    private final String secret;
+
+    private FailingPayload(String secret) {
+      this.secret = secret;
+    }
+
+    public String getValue() {
+      throw new IllegalStateException("无法序列化载荷值 " + secret);
+    }
   }
 }

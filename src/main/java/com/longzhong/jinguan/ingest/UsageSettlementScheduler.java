@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 /** 分批重试已保存的用量扣费：按最近尝试时间轮转用户、按接收顺序处理行；余额不足时跳过该用户。 调度入口单实例运行（租约），只处理已固定归属且未结算的行。 */
 @Component
+@SuppressWarnings("PMD.DoNotUseThreads") // 调度任务以线程中断作为协作停止信号
 public class UsageSettlementScheduler {
 
   private static final Logger log = LoggerFactory.getLogger(UsageSettlementScheduler.class);
@@ -58,15 +59,26 @@ public class UsageSettlementScheduler {
 
   /** 执行一轮恢复并汇总结果。 */
   public RecoveryReport recoverOnce() {
+    if (Thread.currentThread().isInterrupted()) {
+      return new RecoveryReport(0, 0, 0, 0);
+    }
     List<String> candidateUsers =
         records.findCandidateUsers(maxUsers, UsageRecordService.RECOVERY_CANDIDATE_STATES);
+    int usersProcessed = 0;
     int settled = 0;
     int stillInsufficient = 0;
     int failed = 0;
     for (String subject : candidateUsers) {
+      if (Thread.currentThread().isInterrupted()) {
+        break;
+      }
+      usersProcessed++;
       List<UsageRecordEntity> rows =
           records.findCandidateRows(subject, maxRows, UsageRecordService.RECOVERY_CANDIDATE_STATES);
       for (UsageRecordEntity row : rows) {
+        if (Thread.currentThread().isInterrupted()) {
+          break;
+        }
         RowOutcome outcome = settleRow(row);
         if (outcome == RowOutcome.SETTLED) {
           settled++;
@@ -78,8 +90,8 @@ public class UsageSettlementScheduler {
         }
       }
     }
-    logRound(candidateUsers.size(), settled, stillInsufficient, failed);
-    return new RecoveryReport(candidateUsers.size(), settled, stillInsufficient, failed);
+    logRound(usersProcessed, settled, stillInsufficient, failed);
+    return new RecoveryReport(usersProcessed, settled, stillInsufficient, failed);
   }
 
   private RowOutcome settleRow(UsageRecordEntity row) {

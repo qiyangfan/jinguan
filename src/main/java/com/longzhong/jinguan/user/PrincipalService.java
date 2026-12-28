@@ -3,6 +3,7 @@ package com.longzhong.jinguan.user;
 import com.longzhong.jinguan.common.AccountDisabledException;
 import com.longzhong.jinguan.common.NotFoundException;
 import java.util.Locale;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,7 +25,7 @@ public class PrincipalService {
 
   /** 首登建档并按 IdP 映射初始化角色;已存在主体在登录时点同步角色缓存。 */
   public PrincipalEntity ensure(String subject, String preferredUsername, String role) {
-    if (subject == null || subject.isBlank() || subject.length() > 64) {
+    if (StringUtils.isBlank(subject) || subject.length() > 64) {
       throw new IllegalArgumentException("subject 非法");
     }
     var existing = principals.findById(subject);
@@ -41,7 +42,7 @@ public class PrincipalService {
     }
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public PrincipalEntity get(String subject) {
     return principals
         .findById(subject)
@@ -49,7 +50,7 @@ public class PrincipalService {
   }
 
   /** 续期与受保护请求前校验存在且未禁用。 */
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public void assertEnabled(String subject) {
     PrincipalEntity principal =
         principals.findById(subject).orElseThrow(AccountDisabledException::new);
@@ -66,7 +67,7 @@ public class PrincipalService {
     return principals.save(principal);
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public PrincipalEntity updateDisabled(String subject, boolean disabled) {
     PrincipalEntity principal = get(subject);
     if (disabled) {

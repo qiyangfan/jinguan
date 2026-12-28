@@ -1,6 +1,13 @@
 spring:
   application:
     name: jinguan
+  # 告警邮件走租约投递;SMTP 连接/读写必须有超时,且总时长远小于 10 分钟租约 TTL,
+  # 避免旧持有者在租约失效后仍卡在网络调用里。
+  mail:
+    properties:
+      mail.smtp.connectiontimeout: ${JINGUAN_ALERT_SMTP_CONNECT_TIMEOUT_MS:5000}
+      mail.smtp.timeout: ${JINGUAN_ALERT_SMTP_READ_TIMEOUT_MS:10000}
+      mail.smtp.writetimeout: ${JINGUAN_ALERT_SMTP_WRITE_TIMEOUT_MS:10000}
   datasource:
     url: ${JINGUAN_DB_URL:jdbc:postgresql://127.0.0.1:5433/jinguan}
     username: ${JINGUAN_DB_USER:jinguan}

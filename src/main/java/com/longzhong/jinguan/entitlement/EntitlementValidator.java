@@ -2,6 +2,7 @@ package com.longzhong.jinguan.entitlement;
 
 import com.longzhong.jinguan.common.ChangeReason;
 import com.longzhong.jinguan.common.DomainKeys;
+import org.apache.commons.lang3.StringUtils;
 
 /** 套餐字段基础校验。 */
 final class EntitlementValidator {
@@ -15,7 +16,7 @@ final class EntitlementValidator {
   }
 
   static String requireName(String name) {
-    if (name == null || name.isBlank() || name.length() > MAX_NAME_LENGTH) {
+    if (StringUtils.isBlank(name) || name.length() > MAX_NAME_LENGTH) {
       throw new IllegalArgumentException("套餐名称必填且不超过 128 字符");
     }
     return name.trim();

@@ -13,6 +13,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -40,7 +41,7 @@ class ServiceAuthRejector {
       HttpServletRequest request,
       String reason,
       boolean unauthorized) {
-    final String subject = serviceId == null || serviceId.isBlank() ? "unknown" : serviceId;
+    final String subject = StringUtils.isBlank(serviceId) ? "unknown" : serviceId;
     Map<String, Object> summary = new LinkedHashMap<>();
     summary.put("scope", scope == null ? "" : scope);
     summary.put("mode", properties.mode());

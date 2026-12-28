@@ -5,6 +5,7 @@ import com.longzhong.jinguan.security.LoginUser;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -89,7 +90,7 @@ public class SagaAdminController {
 
   private static String text(JsonNode body, String field) {
     JsonNode value = body.path(field);
-    if (!value.isTextual() || value.asString().isBlank()) {
+    if (!value.isTextual() || StringUtils.isBlank(value.asString())) {
       throw new IllegalArgumentException(field + " 必填");
     }
     return value.asString();

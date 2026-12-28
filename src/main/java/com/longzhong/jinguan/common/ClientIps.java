@@ -1,6 +1,7 @@
 package com.longzhong.jinguan.common;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.apache.commons.lang3.StringUtils;
 
 /** 限流场景的客户端来源解析:仅在配置可信代理时读取 X-Forwarded-For。 */
 public final class ClientIps {
@@ -11,7 +12,7 @@ public final class ClientIps {
   public static String resolve(HttpServletRequest request, boolean trustedProxy) {
     if (trustedProxy) {
       String forwarded = request.getHeader("X-Forwarded-For");
-      if (forwarded != null && !forwarded.isBlank()) {
+      if (StringUtils.isNotBlank(forwarded)) {
         return forwarded.split(",")[0].trim();
       }
     }

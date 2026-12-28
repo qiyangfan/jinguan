@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -36,7 +37,7 @@ public class OutboundTokenProvider {
 
   public String tokenFor(String serviceId) {
     String localToken = properties.localToken();
-    if (localToken != null && !localToken.isBlank()) {
+    if (StringUtils.isNotBlank(localToken)) {
       return localToken;
     }
     ServiceReadProperties.Client clientConfig = requireClient(serviceId);
@@ -53,8 +54,7 @@ public class OutboundTokenProvider {
   private ServiceReadProperties.Client requireClient(String serviceId) {
     var managed = properties.managed();
     var clientConfig = managed.clients().get(serviceId);
-    if (managed.tokenUri() == null
-        || managed.tokenUri().isBlank()
+    if (StringUtils.isBlank(managed.tokenUri())
         || clientConfig == null
         || clientConfig.clientId() == null
         || clientConfig.clientSecret() == null) {
@@ -97,7 +97,7 @@ public class OutboundTokenProvider {
     }
     JsonNode body = mapper.readTree(response.body());
     String token = body.path("access_token").asString();
-    if (token == null || token.isBlank()) {
+    if (StringUtils.isBlank(token)) {
       throw new IllegalStateException("client_credentials 响应缺少 access_token");
     }
     long expiresIn = Math.max(MIN_CACHE_SECONDS, body.path("expires_in").asLong(60));

@@ -1,5 +1,6 @@
 package com.longzhong.jinguan.command;
 
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -35,7 +36,7 @@ class CommandViewMapper {
   }
 
   private JsonNode parse(String json) {
-    if (json == null || json.isBlank()) {
+    if (StringUtils.isBlank(json)) {
       return null;
     }
     try {

@@ -3,6 +3,20 @@ import { expect, test } from "@playwright/test";
 const token =
   "eyJhbGciOiJub25lIn0.eyJzdWIiOiJzdWItZTJlIiwidXNlcm5hbWUiOiJlMmUiLCJyb2xlIjoiVVNFUiJ9.sig";
 
+test("移动端表单控件满足44px触控高度", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.route("**/auth/refresh", (route) => route.fulfill({ status: 200, json: { token } }));
+  await page.route("**/payments/orders**", (route) => route.fulfill({ status: 200, json: [] }));
+  await page.goto("/payments");
+
+  const amount = page.getByLabel("金额(元)");
+  await expect(amount).toBeVisible();
+  expect((await amount.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  expect((await amount.boundingBox())?.height ?? 0).toBe(36);
+});
+
 test("列表在三档宽度与亮暗主题下保持适配", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 900 });
   await page.addInitScript(() => localStorage.setItem("jinguan-theme", "light"));

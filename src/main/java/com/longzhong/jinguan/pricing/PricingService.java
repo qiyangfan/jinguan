@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -144,7 +145,7 @@ public class PricingService {
         AuditResults.SUCCESS);
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public void delete(String alias, DeleteCommand cmd) {
     String checkedReason = ChangeReason.require(cmd.reason());
     if (!entries.existsById(alias)) {
@@ -163,7 +164,7 @@ public class PricingService {
         AuditResults.SUCCESS);
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public List<PricingView> list() {
     return entries.findAll().stream()
         .sorted(java.util.Comparator.comparing(PricingEntryEntity::getAlias))
@@ -186,8 +187,7 @@ public class PricingService {
 
   private static void validateMultiplier(List<TimeWindow> windows) {
     for (TimeWindow w : windows == null ? List.<TimeWindow>of() : windows) {
-      if (w.window() == null
-          || w.window().isBlank()
+      if (StringUtils.isBlank(w.window())
           || w.multiplier() == null
           || !MULTIPLIER.matcher(w.multiplier()).matches()) {
         throw new IllegalArgumentException("time_windows 非法: multiplier 须为 ≤4 位小数的正数字符串 — " + w);
@@ -204,7 +204,7 @@ public class PricingService {
   }
 
   private List<TimeWindow> parseWindows(String json) {
-    if (json == null || json.isBlank()) {
+    if (StringUtils.isBlank(json)) {
       return List.of();
     }
     try {

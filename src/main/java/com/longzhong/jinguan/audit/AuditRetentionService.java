@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** 审计保留:在线超过保留期的行先归档到冷存表再删除;删除是本仓唯一被允许的审计清理路径。 */
 @Service
+@SuppressWarnings("PMD.DoNotUseThreads") // 调度任务以线程中断作为协作停止信号
 public class AuditRetentionService {
 
   private static final Logger log = LoggerFactory.getLogger(AuditRetentionService.class);
@@ -28,8 +29,11 @@ public class AuditRetentionService {
    * <p>列名漂移防线:archive 表与在线表的列序一致,SELECT 用列清单而非 SELECT *; 两侧表结构由 {@code
    * ControlAuditArchiveSchemaTest} 锁死——在线表加列而归档 SQL 未同步时, 该测试先于运行期失败。
    */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public Map<String, Integer> archiveAndPurge(Instant cutoff) {
+    if (Thread.currentThread().isInterrupted()) {
+      return Map.of("archived", 0, "purged", 0);
+    }
     int archived =
         jdbc.update(
             """

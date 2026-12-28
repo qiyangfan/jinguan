@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Component;
@@ -49,7 +50,7 @@ public class CommandActionCatalog {
     }
     String action = root.path("x-action").asText();
     int version = root.path("x-version").asInt();
-    if (action.isBlank() || version <= 0) {
+    if (StringUtils.isBlank(action) || version <= 0) {
       throw new IllegalStateException("action schema 缺少 x-action/x-version: " + resource);
     }
     String key = key(action, version);

@@ -202,7 +202,7 @@ public class SagaService {
       transitions.startCompensation(saga.getId(), "服务命令失败: " + status);
       return true;
     }
-    if (SagaRules.timedOut(step, stepTimeoutSeconds)) {
+    if (SagaRules.timedOut(step.getStartedAt(), stepTimeoutSeconds)) {
       transitions.block(saga, step, "服务命令等待超时,流程停在 blocked");
     }
     return false;
@@ -276,7 +276,7 @@ public class SagaService {
       return true;
     }
     if (SagaRules.isCommandFailed(command.status())
-        || SagaRules.timedOut(step, stepTimeoutSeconds)) {
+        || SagaRules.timedOut(command.createdAt(), stepTimeoutSeconds)) {
       transitions.block(saga, step, "补偿命令失败或超时: " + command.error());
     }
     return false;

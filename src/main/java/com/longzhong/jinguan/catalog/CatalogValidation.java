@@ -7,6 +7,7 @@ import com.longzhong.jinguan.registry.ServiceRegistryService;
 import com.longzhong.jinguan.tenant.TenantQueryService;
 import java.util.Locale;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 /** 目录条目输入校验:可见性/租户/权益键/运营字段;不复制 Bot 定义。 */
@@ -33,7 +34,7 @@ class CatalogValidation {
   }
 
   String requireBotKey(String botKey) {
-    if (botKey == null || botKey.isBlank() || botKey.length() > 128) {
+    if (StringUtils.isBlank(botKey) || botKey.length() > 128) {
       throw new IllegalArgumentException("botKey 必填且不超过 128 字符");
     }
     return botKey;
@@ -46,7 +47,7 @@ class CatalogValidation {
     String tenantId = null;
     String tenantKey = null;
     if (TENANT_VISIBILITY.equals(visibility)) {
-      if (input.tenantId() == null || input.tenantId().isBlank()) {
+      if (StringUtils.isBlank(input.tenantId())) {
         throw new IllegalArgumentException("TENANT 可见性必须提供 tenantId");
       }
       tenantKey = tenants.requireActive(input.tenantId()).tenantKey();
@@ -57,7 +58,7 @@ class CatalogValidation {
   }
 
   private static String requireTitle(String title) {
-    if (title == null || title.isBlank() || title.length() > 128) {
+    if (StringUtils.isBlank(title) || title.length() > 128) {
       throw new IllegalArgumentException("标题必填且不超过 128 字符");
     }
     return title.trim();
@@ -79,7 +80,7 @@ class CatalogValidation {
   }
 
   private String normalizeEntitlementKey(String entitlementKey) {
-    if (entitlementKey == null || entitlementKey.isBlank()) {
+    if (StringUtils.isBlank(entitlementKey)) {
       return null;
     }
     return EntitlementKeys.validate(entitlementKey, registry.capabilityCatalog());

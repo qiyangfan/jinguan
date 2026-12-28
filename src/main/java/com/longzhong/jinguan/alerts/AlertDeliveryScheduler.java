@@ -55,7 +55,7 @@ public class AlertDeliveryScheduler {
               repository.findByStatusOrderByCreatedAtAsc(AlertStatus.PENDING, Limit.of(50));
           for (AlertEventEntity event : pending) {
             deliverOne(event.getId());
-            if (Thread.currentThread().isInterrupted()) {
+            if (Thread.currentThread().isInterrupted() || leases.currentRunLost()) {
               break;
             }
           }
@@ -64,7 +64,7 @@ public class AlertDeliveryScheduler {
 
   /** 单条投递:网络调用在事务外,状态更新各自独立提交。 */
   public void deliverOne(String id) {
-    if (Thread.currentThread().isInterrupted()) {
+    if (Thread.currentThread().isInterrupted() || leases.currentRunLost()) {
       return;
     }
     var event = repository.findById(id);
@@ -73,7 +73,13 @@ public class AlertDeliveryScheduler {
     }
     AlertEventEntity current = event.get();
     if (channels.stream().noneMatch(AlertChannel::enabled)) {
+      if (leases.currentRunLost()) {
+        return;
+      }
       transaction.executeWithoutResult(status -> {
+        if (leases.currentRunLost()) {
+          return;
+        }
         current.failImmediately("未配置告警投递通道(webhook/email)");
         repository.save(current);
       });
@@ -83,6 +89,9 @@ public class AlertDeliveryScheduler {
     if (deliverThroughFallbackChannels(current, failedChannels)) {
       return;
     }
+    if (leases.currentRunLost()) {
+      return;
+    }
     String failedChannelSummary = String.join(",", failedChannels);
     log.warn(
         "告警投递失败 id={} type={} channels={}",
@@ -90,6 +99,9 @@ public class AlertDeliveryScheduler {
         current.getType(),
         failedChannelSummary);
     transaction.executeWithoutResult(status -> {
+      if (leases.currentRunLost()) {
+        return;
+      }
       repository
           .findByIdForUpdate(id)
           .filter(pendingEvent -> AlertStatus.PENDING.equals(pendingEvent.getStatus()))
@@ -104,7 +116,7 @@ public class AlertDeliveryScheduler {
   private boolean deliverThroughFallbackChannels(
       AlertEventEntity event, List<String> failedChannels) {
     for (AlertChannel channel : channels) {
-      if (Thread.currentThread().isInterrupted()) {
+      if (Thread.currentThread().isInterrupted() || leases.currentRunLost()) {
         return false;
       }
       if (!channel.enabled()) {
@@ -142,7 +154,13 @@ public class AlertDeliveryScheduler {
   }
 
   private void markDelivered(String id) {
+    if (leases.currentRunLost()) {
+      return;
+    }
     transaction.executeWithoutResult(status -> {
+      if (leases.currentRunLost()) {
+        return;
+      }
       repository
           .findByIdForUpdate(id)
           .filter(pendingEvent -> AlertStatus.PENDING.equals(pendingEvent.getStatus()))

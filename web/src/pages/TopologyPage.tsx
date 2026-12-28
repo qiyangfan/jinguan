@@ -153,7 +153,7 @@ export default function TopologyPage() {
 
   if (topology.isPending) {
     return (
-      <section className="space-y-6">
+      <section className="space-y-4">
         <PageHeader title="渠道拓扑" description="供应商 · 模型路由 · 能力目录(整包下发至数据面)" />
         <Skeleton className="h-40 w-full" />
         <Skeleton className="h-64 w-full" />
@@ -163,7 +163,7 @@ export default function TopologyPage() {
 
   if (topology.isError || draft === null) {
     return (
-      <section className="space-y-6">
+      <section className="space-y-4">
         <PageHeader title="渠道拓扑" />
         <ErrorAlert {...(topology.isError ? { text: errorDetail(topology.error) } : {})} />
       </section>
@@ -171,7 +171,7 @@ export default function TopologyPage() {
   }
 
   return (
-    <section className="space-y-6">
+    <section className="space-y-4">
       <PageHeader
         title="渠道拓扑"
         description="供应商 · 模型路由 · 能力目录(整包下发至数据面)"
@@ -364,10 +364,16 @@ export default function TopologyPage() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="max-md:col-span-2 max-md:justify-self-end"
                       aria-label="删除该候选"
+                      className="size-11 max-md:col-span-2 max-md:justify-self-end md:size-9"
                       onClick={() =>
-                        mutate({ type: "removeCandidate", routeIndex: ri, candidateIndex: ci })
+                        setPendingDelete({
+                          type: "candidate",
+                          routeIndex: ri,
+                          candidateIndex: ci,
+                          routeAlias: entry.alias,
+                          value: `${c.provider}/${c.model}`,
+                        })
                       }
                     >
                       <Trash2 className="size-4" />
@@ -499,9 +505,15 @@ export default function TopologyPage() {
               <Button
                 variant="ghost"
                 size="icon"
-                className="max-md:col-span-2 max-md:justify-self-end"
                 aria-label="删除该能力"
-                onClick={() => mutate({ type: "removeModel", modelIndex: mi })}
+                className="size-11 max-md:col-span-2 max-md:justify-self-end md:size-9"
+                onClick={() =>
+                  setPendingDelete({
+                    type: "model",
+                    modelIndex: mi,
+                    value: `${m.provider}/${m.model}`,
+                  })
+                }
               >
                 <Trash2 className="size-4" />
               </Button>
@@ -805,19 +817,37 @@ export default function TopologyPage() {
             <AlertDialogDescription>
               {pendingDelete?.type === "route"
                 ? `将删除路由别名 ${pendingDelete.value} 及其全部候选(保存后生效)。`
-                : `将从拓扑中移除供应商 ${pendingDelete?.value ?? ""}(保存后生效)。`}
+                : pendingDelete?.type === "provider"
+                  ? `将从拓扑中移除供应商 ${pendingDelete.value}(保存后生效)。`
+                  : pendingDelete?.type === "candidate"
+                    ? `将从路由 ${pendingDelete.routeAlias} 中移除候选 ${pendingDelete.value}(保存后生效)。`
+                    : `将从能力目录中移除 ${pendingDelete?.value ?? ""}(保存后生效)。`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
-                if (pendingDelete?.type === "route") {
-                  const alias = pendingDelete.value;
-                  setPendingDelete(null);
-                  mutate({ type: "removeRouteByAlias", alias });
-                } else {
-                  confirmDeleteProvider();
+                switch (pendingDelete?.type) {
+                  case "route":
+                    mutate({ type: "removeRouteByAlias", alias: pendingDelete.value });
+                    setPendingDelete(null);
+                    break;
+                  case "provider":
+                    confirmDeleteProvider();
+                    break;
+                  case "candidate":
+                    mutate({
+                      type: "removeCandidate",
+                      routeIndex: pendingDelete.routeIndex,
+                      candidateIndex: pendingDelete.candidateIndex,
+                    });
+                    setPendingDelete(null);
+                    break;
+                  case "model":
+                    mutate({ type: "removeModel", modelIndex: pendingDelete.modelIndex });
+                    setPendingDelete(null);
+                    break;
                 }
               }}
             >

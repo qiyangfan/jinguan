@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
+import org.springframework.util.CollectionUtils;
 
 /** 权益键校验:键必须来自服务注册能力目录。 */
 @Component
@@ -20,7 +21,7 @@ class EntitlementKeyValidation {
   }
 
   List<String> normalizeEntitlements(List<String> input) {
-    if (input == null || input.isEmpty()) {
+    if (CollectionUtils.isEmpty(input)) {
       return List.of();
     }
     if (input.size() > MAX_ENTITLEMENTS) {

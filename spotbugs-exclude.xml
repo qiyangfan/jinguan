@@ -84,6 +84,12 @@
     </Or>
   </Match>
 
+  <!-- 请求体缓存包装器按 Servlet 契约复用并返回同一请求级输入流,生命周期不超出本次请求。 -->
+  <Match>
+    <Bug pattern="EI_EXPOSE_REP"/>
+    <Class name="com.longzhong.jinguan.ratelimit.ControlRequestSizeFilter$CachedBodyRequest"/>
+  </Match>
+
   <!-- 请求 id 头由严格正则([A-Za-z0-9._-]{1,64})校验后回写,不构成头注入面。 -->
   <Match>
     <Bug pattern="HRS_REQUEST_PARAMETER_TO_HTTP_HEADER"/>

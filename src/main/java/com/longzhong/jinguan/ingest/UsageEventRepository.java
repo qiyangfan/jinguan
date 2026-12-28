@@ -18,14 +18,17 @@ public interface UsageEventRepository extends JpaRepository<UsageEventEntity, St
 
   List<UsageEventEntity> findByAggregatedAtIsNotNullAndOccurredAtBefore(Instant cutoff);
 
-  /**
-   * 批量删除早于 cutoff 且已聚合的事件,按主键分批以避免大事务与长锁;返回删除行数。 清理路径不用
-   * 全量载入实体的派生删除:原始事件行数随保留期线性增长,载入内存再逐行删会放大内存与锁占用。
-   */
-  @Modifying
+  /** 按主键取一批早于 cutoff 且已聚合的事件 ID，避免一次性删除形成大事务与长锁。 */
   @Query(
-      "DELETE FROM UsageEventEntity e WHERE e.occurredAt < :cutoff AND e.aggregatedAt IS NOT NULL")
-  int deleteAggregatedBefore(@Param("cutoff") Instant cutoff);
+      "SELECT e.id FROM UsageEventEntity e"
+          + " WHERE e.occurredAt < :cutoff AND e.aggregatedAt IS NOT NULL"
+          + " ORDER BY e.id")
+  List<String> findAggregatedIdsBefore(@Param("cutoff") Instant cutoff, Limit limit);
+
+  /** 按主键删除一批已聚合事件；返回实际删除行数。 */
+  @Modifying
+  @Query("DELETE FROM UsageEventEntity e WHERE e.id IN :ids")
+  int deleteByIdIn(@Param("ids") List<String> ids);
 
   List<UsageEventEntity> findAllByOrderByOccurredAtDesc(Limit limit);
 

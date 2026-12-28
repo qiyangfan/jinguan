@@ -343,7 +343,19 @@ describe("控制台页面", () => {
         <ControlHomePage />
       </MemoryRouter>,
     );
-    for (const label of ["租户与成员", "套餐与权益", "共享策略包", "商店目录", "服务与只读视图"]) {
+    for (const label of [
+      "租户与成员",
+      "套餐与权益",
+      "共享策略包",
+      "商店目录",
+      "价目管理",
+      "渠道拓扑",
+      "密钥绑定",
+      "服务与只读视图",
+      "运行时命令",
+      "跨域流程",
+      "控制面审计",
+    ]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
   });

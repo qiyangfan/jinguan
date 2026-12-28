@@ -1,6 +1,7 @@
 package com.longzhong.jinguan.alerts;
 
 import java.util.List;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /** 告警投递配置;webhook 凭证只从环境变量注入,目标域名须在 allowlist 内。 */
@@ -33,7 +34,7 @@ public record AlertProperties(
   }
 
   public boolean webhookConfigured() {
-    return webhookUrl != null && !webhookUrl.isBlank();
+    return StringUtils.isNotBlank(webhookUrl);
   }
 
   public boolean emailConfigured() {

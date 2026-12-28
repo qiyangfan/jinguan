@@ -2,12 +2,14 @@
 
 import {
   FileSearch,
+  KeyRound,
   Layers,
   ListChecks,
   Network,
   ScrollText,
   ShieldCheck,
   Store,
+  Tags,
   Users,
 } from "lucide-react";
 import { NavLink } from "react-router";
@@ -20,6 +22,9 @@ const ENTRIES = [
   { to: "/plans", title: "套餐与权益", description: "配额、权益键与租户绑定", icon: Layers },
   { to: "/policies", title: "共享策略包", description: "激活/回滚共享策略引用", icon: ShieldCheck },
   { to: "/catalog", title: "商店目录", description: "上架、可见性与引用可用性", icon: Store },
+  { to: "/pricing", title: "价目管理", description: "模型与渠道价目下发", icon: Tags },
+  { to: "/topology", title: "渠道拓扑", description: "供应商、路由与能力目录", icon: Network },
+  { to: "/keys", title: "密钥绑定", description: "供应商密钥与租户绑定", icon: KeyRound },
   {
     to: "/services",
     title: "服务与只读视图",
@@ -50,7 +55,7 @@ export default function ControlHomePage() {
               <CardHeader className="flex flex-row items-center gap-3">
                 <entry.icon className="size-5 text-primary" aria-hidden />
                 <div className="min-w-0">
-                  <CardTitle className="text-base">{entry.title}</CardTitle>
+                  <CardTitle>{entry.title}</CardTitle>
                   <CardDescription>{entry.description}</CardDescription>
                 </div>
               </CardHeader>

@@ -13,6 +13,7 @@ import com.longzhong.jinguan.serviceidentity.ServiceScopes;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -65,7 +66,7 @@ public class HealthEventController {
 
   private static String text(JsonNode body, String field) {
     JsonNode value = body.path(field);
-    if (!value.isTextual() || value.asString().isBlank()) {
+    if (!value.isTextual() || StringUtils.isBlank(value.asString())) {
       throw new IllegalArgumentException(field + " 必填");
     }
     return value.asString();

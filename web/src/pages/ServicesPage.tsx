@@ -7,10 +7,12 @@ import { ControlList, Feedback } from "@/components/control/control-list";
 import { EntityCard } from "@/components/control/entity-card";
 import { FormSheet } from "@/components/control/form-sheet";
 import { HEALTH_STATUS, PROJECTION_STATE } from "@/components/control/status-meta";
+import { ErrorAlert } from "@/components/error-alert";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { errorDetail } from "@/lib/api";
 import {
   downloadProjection,
@@ -18,6 +20,7 @@ import {
   fetchServiceIdentities,
   fetchServices,
 } from "@/lib/control-api";
+import { formatDateTime } from "@/lib/datetime";
 
 export default function ServicesPage() {
   const services = useQuery({ queryKey: ["control", "services"], queryFn: fetchServices });
@@ -82,7 +85,7 @@ export default function ServicesPage() {
                 },
                 {
                   label: "最后心跳",
-                  value: service.instances?.[0]?.lastSeenAt ?? "—",
+                  value: formatDateTime(service.instances?.[0]?.lastSeenAt),
                 },
               ]}
               actions={
@@ -101,21 +104,29 @@ export default function ServicesPage() {
 
       <section className="space-y-2">
         <h3 className="text-sm font-semibold text-muted-foreground">服务身份目录</h3>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {(identities.data ?? []).map((entry) => (
-            <EntityCard
-              key={entry.clientId}
-              title={entry.clientId}
-              subtitle={`${entry.serviceId} · ${entry.environment}`}
-              badge={
-                <Badge variant={entry.disabled ? "destructive" : "success"}>
-                  {entry.disabled ? "已吊销" : "启用"}
-                </Badge>
-              }
-              rows={[{ label: "scopes", value: (entry.scopes ?? []).join(", ") || "—" }]}
-            />
-          ))}
-        </div>
+        <ControlList
+          loading={identities.isLoading}
+          error={identities.error}
+          items={identities.data}
+          emptyTitle="暂无服务身份"
+          emptyDescription="服务身份目录尚未配置。"
+        >
+          {(entries) =>
+            entries.map((entry) => (
+              <EntityCard
+                key={entry.clientId}
+                title={entry.clientId}
+                subtitle={`${entry.serviceId} · ${entry.environment}`}
+                badge={
+                  <Badge variant={entry.disabled ? "destructive" : "success"}>
+                    {entry.disabled ? "已吊销" : "启用"}
+                  </Badge>
+                }
+                rows={[{ label: "scopes", value: (entry.scopes ?? []).join(", ") || "—" }]}
+              />
+            ))
+          }
+        </ControlList>
       </section>
 
       {selected ? (
@@ -140,16 +151,16 @@ export default function ServicesPage() {
           }
         >
           {projection.isLoading ? (
-            <p className="text-sm text-muted-foreground">加载中…</p>
+            <Skeleton className="h-24 w-full" />
           ) : projection.error ? (
-            <p className="text-sm text-destructive">{errorDetail(projection.error)}</p>
+            <ErrorAlert text={errorDetail(projection.error)} />
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="outline">只读</Badge>
                 <StatusBadge meta={PROJECTION_STATE} value={projection.data?.state} />
                 <span className="text-xs text-muted-foreground">
-                  observed_at: {projection.data?.observedAt ?? "—"}
+                  observed_at: {formatDateTime(projection.data?.observedAt)}
                 </span>
                 <span className="text-xs text-muted-foreground">
                   映射: {projection.data?.mappingConfigured ? "已配置" : "缺失"}

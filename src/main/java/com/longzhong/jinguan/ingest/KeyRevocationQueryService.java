@@ -26,7 +26,7 @@ public class KeyRevocationQueryService {
   }
 
   /** 绑定 key 与用户；终态吊销的 key 拒绝重新绑定。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public void bind(String keyId, String subject) {
     if (revocations.existsByKeyId(keyId)) {
       throw new KeyRevokedException(keyId);
@@ -35,7 +35,10 @@ public class KeyRevocationQueryService {
   }
 
   /** 汇总当前下发版本与吊销名单，包含终态吊销和停服用户的绑定 key。 */
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  @Transactional(
+      readOnly = true,
+      isolation = Isolation.REPEATABLE_READ,
+      rollbackFor = Exception.class)
   public Snapshot snapshot() {
     // 先读版本再读名单，避免返回新版本却携带旧名单。
     long version = suspension.keyRevocationVersion();

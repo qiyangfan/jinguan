@@ -3,6 +3,7 @@ package com.longzhong.jinguan.oidc;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -73,7 +74,7 @@ public class OidcDiscovery {
 
   private static String required(Map<String, Object> body, String key) {
     Object value = body.get(key);
-    if (value == null || value.toString().isBlank()) {
+    if (value == null || StringUtils.isBlank(value.toString())) {
       throw new RestClientException("discovery missing " + key);
     }
     return value.toString();

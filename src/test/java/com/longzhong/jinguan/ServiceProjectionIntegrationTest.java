@@ -47,47 +47,81 @@ import org.springframework.test.web.servlet.MvcResult;
 @SuppressWarnings({
   "PMD.UnitTestShouldIncludeAssert",
   "PMD.AvoidUsingHardCodedIP",
-  "PMD.AvoidDuplicateLiterals"
-})
+  "PMD.AvoidDuplicateLiterals",
+  "PMD.DoNotUseThreads"
+}) // 并发投影覆盖必须用真实线程与共享门闩验证
 class ServiceProjectionIntegrationTest extends ControlTestSupport {
 
   private static final HttpServer SERVER;
   private static final List<String> AUTH_HEADERS = new CopyOnWriteArrayList<>();
   private static final java.util.concurrent.atomic.AtomicBoolean FAILING =
       new java.util.concurrent.atomic.AtomicBoolean();
+  private static final java.util.concurrent.atomic.AtomicBoolean MISMATCH =
+      new java.util.concurrent.atomic.AtomicBoolean();
+  private static final java.util.concurrent.atomic.AtomicBoolean BLOCK_NEXT =
+      new java.util.concurrent.atomic.AtomicBoolean();
+  private static final java.util.concurrent.atomic.AtomicReference<String> VERSION =
+      new java.util.concurrent.atomic.AtomicReference<>("42");
+  private static final java.util.concurrent.atomic.AtomicReference<
+          java.util.concurrent.CountDownLatch>
+      ENTERED =
+          new java.util.concurrent.atomic.AtomicReference<>(
+              new java.util.concurrent.CountDownLatch(0));
+  private static final java.util.concurrent.atomic.AtomicReference<
+          java.util.concurrent.CountDownLatch>
+      RELEASE =
+          new java.util.concurrent.atomic.AtomicReference<>(
+              new java.util.concurrent.CountDownLatch(0));
 
   static {
     try {
       SERVER = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-      SERVER.createContext(
-          "/service/v1/read-projection",
-          exchange -> {
-            AUTH_HEADERS.add(
-                exchange.getRequestHeaders().getFirst("Authorization")
-                    + "|"
-                    + exchange.getRequestHeaders().getFirst("X-Jinguan-Service"));
-            if (FAILING.get()) {
-              exchange.sendResponseHeaders(500, -1);
-              exchange.close();
-              return;
-            }
-            String payload =
-                "{\"service_id\":\"kongming\",\"version\":\"42\",\"etag\":\"k-42\","
-                    + "\"observed_at\":\""
-                    + Instant.now()
-                    + "\",\"sections\":{"
-                    + "\"bots\":[{\"bot_key\":\"bot-1\",\"token\":\"super-secret\"}],"
-                    + "\"data_sources\":[{\"name\":\"pg-main\",\"password\":\"hunter2\"}]}}";
-            byte[] response = payload.getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, response.length);
-            try (OutputStream out = exchange.getResponseBody()) {
-              out.write(response);
-            }
-          });
+      SERVER.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
+      SERVER.createContext("/service/v1/read-projection", ServiceProjectionIntegrationTest::handle);
       SERVER.start();
     } catch (IOException e) {
       throw new IllegalStateException("无法启动测试服务只读 API", e);
+    }
+  }
+
+  private static void handle(com.sun.net.httpserver.HttpExchange exchange) throws IOException {
+    AUTH_HEADERS.add(
+        exchange.getRequestHeaders().getFirst("Authorization")
+            + "|"
+            + exchange.getRequestHeaders().getFirst("X-Jinguan-Service"));
+    if (FAILING.get()) {
+      exchange.sendResponseHeaders(500, -1);
+      exchange.close();
+      return;
+    }
+    String version = VERSION.get();
+    if (BLOCK_NEXT.compareAndSet(true, false)) {
+      ENTERED.get().countDown();
+      try {
+        RELEASE.get().await(5, java.util.concurrent.TimeUnit.SECONDS);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+      version = "old";
+    }
+    String serviceId = MISMATCH.get() ? "muniu" : "kongming";
+    String payload =
+        "{\"service_id\":\""
+            + serviceId
+            + "\",\"version\":\""
+            + version
+            + "\",\"etag\":\"k-"
+            + version
+            + "\",\"observed_at\":\""
+            + Instant.now()
+            + "\",\"sections\":{"
+            + "\"bots\":[{\"bot_key\":\"bot-1\",\"token\":\"super-secret\"}],"
+            + "\"data_sources\":[{\"name\":\"pg-main\",\"password\":\"hunter2\"}]}}";
+    byte[] response = payload.getBytes(StandardCharsets.UTF_8);
+    exchange.getResponseHeaders().add("Content-Type", "application/json");
+    exchange.sendResponseHeaders(200, response.length);
+    try (OutputStream out = exchange.getResponseBody()) {
+      out.write(response);
     }
   }
 
@@ -188,5 +222,57 @@ class ServiceProjectionIntegrationTest extends ControlTestSupport {
     MvcResult unknown = adminGet(adminToken, "/admin/services/kongming/projection");
     expectStatus(200, unknown);
     expectJson(unknown, "/state", "FRESH");
+  }
+
+  @Test
+  @Order(6)
+  void mismatchedServiceIdIsRejectedAndNotCached() throws Exception {
+    jdbc.update("DELETE FROM service_projections WHERE service_id = 'kongming'");
+    MISMATCH.set(true);
+    try {
+      MvcResult unknown = adminGet(adminToken, "/admin/services/kongming/projection");
+      expectStatus(200, unknown);
+      expectJson(unknown, "/state", "UNKNOWN");
+    } finally {
+      MISMATCH.set(false);
+    }
+    Integer stored =
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM service_projections WHERE service_id = 'kongming'",
+            Integer.class);
+    expectTrue(stored != null && stored == 0, "service_id 不匹配的响应不得写入缓存");
+  }
+
+  @Test
+  @Order(7)
+  void slowOlderFetchCannotOverwriteNewerCache() throws Exception {
+    jdbc.update(
+        "UPDATE service_projections SET fetched_at = ?, observed_at = ?, version = 'seed'"
+            + " WHERE service_id = 'kongming'",
+        Timestamp.from(Instant.now().minus(1, ChronoUnit.HOURS)),
+        Timestamp.from(Instant.now().minus(1, ChronoUnit.HOURS)));
+    ENTERED.set(new java.util.concurrent.CountDownLatch(1));
+    RELEASE.set(new java.util.concurrent.CountDownLatch(1));
+    VERSION.set("new");
+    BLOCK_NEXT.set(true);
+    try (java.util.concurrent.ExecutorService executor =
+        java.util.concurrent.Executors.newSingleThreadExecutor()) {
+      final java.util.concurrent.Future<
+              com.longzhong.jinguan.projection.ProjectionService.ProjectionView>
+          older = executor.submit(() -> projectionService.get("kongming"));
+      expectTrue(ENTERED.get().await(5, java.util.concurrent.TimeUnit.SECONDS), "旧请求应已进入上游拉取");
+      var newer = projectionService.get("kongming");
+      expectTrue("new".equals(newer.version()), "后发出的请求应先写入新版本: " + newer.version());
+      RELEASE.get().countDown();
+      var olderResult = older.get(5, java.util.concurrent.TimeUnit.SECONDS);
+      expectTrue("new".equals(olderResult.version()), "慢请求返回时不得覆盖为旧版本: " + olderResult.version());
+    } finally {
+      RELEASE.get().countDown();
+      BLOCK_NEXT.set(false);
+    }
+    String storedVersion =
+        jdbc.queryForObject(
+            "SELECT version FROM service_projections WHERE service_id = 'kongming'", String.class);
+    expectTrue("new".equals(storedVersion), "库中必须保留较新版本: " + storedVersion);
   }
 }

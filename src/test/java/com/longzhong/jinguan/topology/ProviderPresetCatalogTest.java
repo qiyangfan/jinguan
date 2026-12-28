@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Test;
 
 /** 检查预设适配器、HTTPS 地址、环境变量名和厂商名约束。 */
@@ -59,7 +60,8 @@ class ProviderPresetCatalogTest {
   void everyPresetHasModels() {
     for (ProviderPresetCatalog.Preset p : ProviderPresetCatalog.presets()) {
       assertFalse(p.models().isEmpty(), () -> p.name() + " 应给建议模型");
-      assertTrue(p.models().stream().allMatch(m -> !m.isBlank()), () -> p.name() + " 模型 ID 非空");
+      assertTrue(
+          p.models().stream().allMatch(StringUtils::isNotBlank), () -> p.name() + " 模型 ID 非空");
     }
   }
 
@@ -80,8 +82,8 @@ class ProviderPresetCatalogTest {
   @Test
   void everyPresetHasNoteAndDisplayName() {
     for (ProviderPresetCatalog.Preset p : ProviderPresetCatalog.presets()) {
-      assertFalse(p.note().isBlank(), () -> p.name() + " 应有备注");
-      assertFalse(p.displayName().isBlank(), () -> p.name() + " 应有中文展示名");
+      assertFalse(StringUtils.isBlank(p.note()), () -> p.name() + " 应有备注");
+      assertFalse(StringUtils.isBlank(p.displayName()), () -> p.name() + " 应有中文展示名");
     }
   }
 }

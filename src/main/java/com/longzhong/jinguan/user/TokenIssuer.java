@@ -19,7 +19,7 @@ public class TokenIssuer {
     this.refreshTokens = refreshTokens;
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public TokenPair issue(PrincipalEntity principal) {
     String access =
         jwt.issueAccess(principal.getSubject(), principal.getUsername(), principal.getRole());

@@ -4,6 +4,7 @@ import com.longzhong.jinguan.common.DomainKeys;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 /** 多来源用量事件校验:维度长度、模型可选、时间不超前;LLM 事件仅作非计费观测。 */
@@ -40,7 +41,7 @@ class UsageEventValidation {
 
   private static String normalizeKind(String kind) {
     String normalized =
-        kind == null || kind.isBlank() ? "PRODUCT" : kind.trim().toUpperCase(Locale.ROOT);
+        StringUtils.isBlank(kind) ? "PRODUCT" : kind.trim().toUpperCase(Locale.ROOT);
     if (!KINDS.contains(normalized)) {
       throw new IllegalArgumentException("kind 只能是 PRODUCT/LLM");
     }
@@ -57,14 +58,14 @@ class UsageEventValidation {
   }
 
   private static String requireText(String value, String field, int max) {
-    if (value == null || value.isBlank() || value.length() > max) {
+    if (StringUtils.isBlank(value) || value.length() > max) {
       throw new IllegalArgumentException(field + " 必填且不超过 " + max + " 字符");
     }
     return value.trim();
   }
 
   private static String optionalText(String value, int max, String field) {
-    if (value == null || value.isBlank()) {
+    if (StringUtils.isBlank(value)) {
       return null;
     }
     if (value.length() > max) {

@@ -14,6 +14,7 @@ import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.RSAPublicKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
+import org.apache.commons.lang3.StringUtils;
 
 /** RSA PEM 解析:仅支持 PKCS#8 私钥与 X.509 公钥(不引 BouncyCastle);kid 取公钥指纹。 */
 final class PemRsaKeys {
@@ -95,7 +96,7 @@ final class PemRsaKeys {
   private static byte[] pemBody(String pem, Path file) {
     StringBuilder body = new StringBuilder();
     for (String line : pem.split("\\R")) {
-      if (!line.startsWith("-----") && !line.isBlank()) {
+      if (!line.startsWith("-----") && StringUtils.isNotBlank(line)) {
         body.append(line.trim());
       }
     }

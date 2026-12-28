@@ -9,6 +9,7 @@ import com.longzhong.jinguan.common.NotFoundException;
 import com.longzhong.jinguan.serviceidentity.ServicePrincipal;
 import java.util.Locale;
 import java.util.Map;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -29,7 +30,7 @@ public class CommandAckService {
   }
 
   /** 服务回执:SUCCEEDED/FAILED;服务身份必须与命令目标一致。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public CommandService.CommandView ack(
       ServicePrincipal principal, String id, String status, JsonNode result, String error) {
     String normalized = normalizeAckStatus(status);
@@ -74,7 +75,7 @@ public class CommandAckService {
   }
 
   private static void requireError(String error) {
-    if (error == null || error.isBlank()) {
+    if (StringUtils.isBlank(error)) {
       throw new IllegalArgumentException("失败回执必须提供 error");
     }
   }

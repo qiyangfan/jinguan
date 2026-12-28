@@ -1,6 +1,7 @@
 package com.longzhong.jinguan.projection;
 
 import java.util.Map;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /** 服务只读 API 访问配置:地址按 service_id 静态映射,不做服务发现。 */
@@ -36,6 +37,6 @@ public record ServiceReadProperties(
 
   public String baseUrlOf(String serviceId) {
     String url = baseUrls.get(serviceId);
-    return url == null || url.isBlank() ? null : url.replaceAll("/+$", "");
+    return StringUtils.isBlank(url) ? null : url.replaceAll("/+$", "");
   }
 }

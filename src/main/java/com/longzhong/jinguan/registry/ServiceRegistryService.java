@@ -4,6 +4,7 @@ import com.longzhong.jinguan.audit.AuditActions;
 import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
 import com.longzhong.jinguan.audit.AuditResults;
+import com.longzhong.jinguan.common.ConflictException;
 import com.longzhong.jinguan.common.ForbiddenException;
 import com.longzhong.jinguan.common.NotFoundException;
 import com.longzhong.jinguan.serviceidentity.ServicePrincipal;
@@ -13,8 +14,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -30,20 +35,24 @@ public class ServiceRegistryService {
   private final RegistryViewAssembler views;
   private final AuditRecorder recorder;
   private final ObjectMapper mapper;
+  private final TransactionTemplate requiresNew;
 
   public ServiceRegistryService(
       ServiceRegistryRepository instances,
       RegistryViewAssembler views,
       AuditRecorder recorder,
-      ObjectMapper mapper) {
+      ObjectMapper mapper,
+      PlatformTransactionManager transactionManager) {
     this.instances = instances;
     this.views = views;
     this.recorder = recorder;
     this.mapper = mapper;
+    this.requiresNew = new TransactionTemplate(transactionManager);
+    this.requiresNew.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
   }
 
   /** 注册/更新实例;payload 已由控制器做过字段白名单校验。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public RegistryViews.ServiceView register(ServicePrincipal principal, RegisterRequest request) {
     requireOwnService(principal, request.serviceId());
     List<String> capabilities = normalize(request.capabilities(), "capabilities");
@@ -59,15 +68,28 @@ public class ServiceRegistryService {
           request.environment(), request.version(), capabilitiesJson, adminCapabilitiesJson);
       saved = instances.save(instance);
     } else {
-      saved =
-          instances.save(
-              ServiceInstanceEntity.register(
-                  request.serviceId(),
-                  request.instanceId(),
-                  request.environment(),
-                  request.version(),
-                  capabilitiesJson,
-                  adminCapabilitiesJson));
+      try {
+        saved =
+            instances.saveAndFlush(
+                ServiceInstanceEntity.register(
+                    request.serviceId(),
+                    request.instanceId(),
+                    request.environment(),
+                    request.version(),
+                    capabilitiesJson,
+                    adminCapabilitiesJson));
+      } catch (DataIntegrityViolationException e) {
+        Boolean winnerExists =
+            requiresNew.execute(status ->
+                instances
+                    .findByServiceIdAndInstanceId(request.serviceId(), request.instanceId())
+                    .isPresent());
+        if (!Boolean.TRUE.equals(winnerExists)) {
+          throw e;
+        }
+        throw new ConflictException(
+            "服务实例已由并发请求注册: " + request.serviceId() + "/" + request.instanceId(), e);
+      }
     }
     recorder.record(
         AuditActor.service(principal.serviceId()),
@@ -88,11 +110,11 @@ public class ServiceRegistryService {
   }
 
   /** 心跳:只刷新 last_seen;未注册实例 404。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public RegistryViews.HeartbeatAck heartbeat(
       ServicePrincipal principal, String serviceId, String instanceId) {
     requireOwnService(principal, serviceId);
-    if (instanceId == null || instanceId.isBlank()) {
+    if (StringUtils.isBlank(instanceId)) {
       throw new IllegalArgumentException("instanceId 必填");
     }
     ServiceInstanceEntity instance =
@@ -108,13 +130,13 @@ public class ServiceRegistryService {
         views.healthOf(saved.getLastSeenAt()));
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public List<RegistryViews.ServiceView> services() {
     return views.services(instances.findAllByOrderByServiceIdAscInstanceIdAsc());
   }
 
   /** 权益/策略包可用键空间:所有实例能力的并集(含 stale,不因心跳丢失删除键)。 */
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public Set<String> capabilityCatalog() {
     Set<String> catalog = new TreeSet<>();
     for (ServiceInstanceEntity instance : instances.findAll()) {
@@ -123,7 +145,7 @@ public class ServiceRegistryService {
     return catalog;
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public int purgeStale(Instant cutoff) {
     List<ServiceInstanceEntity> candidates = instances.findByLastSeenAtBefore(cutoff);
     if (candidates.isEmpty()) {
@@ -165,7 +187,7 @@ public class ServiceRegistryService {
     }
     Set<String> unique = new LinkedHashSet<>();
     for (String value : values) {
-      if (value == null || value.isBlank() || value.length() > MAX_FIELD_LENGTH) {
+      if (StringUtils.isBlank(value) || value.length() > MAX_FIELD_LENGTH) {
         throw new IllegalArgumentException(field + " 条目必须非空且不超过 128 字符");
       }
       unique.add(value.trim());

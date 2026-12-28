@@ -73,22 +73,10 @@ public class ProjectionService {
       return viewOf(cached.get(), true);
     }
     try {
+      Instant attemptStartedAt = Instant.now();
       ServiceReadClient.RawProjection raw = readClient.fetch(serviceId, baseUrl);
       String sanitized = sanitize(raw.sectionsJson()).toString();
-      ServiceProjectionEntity saved =
-          tx.execute(s -> {
-            ServiceProjectionEntity entity =
-                cached
-                    .map(existing -> {
-                      existing.refresh(raw.etag(), raw.version(), raw.observedAt(), sanitized);
-                      return existing;
-                    })
-                    .orElseGet(() ->
-                        ServiceProjectionEntity.of(
-                            serviceId, raw.etag(), raw.version(), raw.observedAt(), sanitized));
-            // 无事务上下文时脏检查不生效,统一显式保存。
-            return projections.save(entity);
-          });
+      ServiceProjectionEntity saved = saveIfFresh(serviceId, raw, sanitized, attemptStartedAt);
       return viewOf(saved, true);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
@@ -104,7 +92,45 @@ public class ProjectionService {
     return cached.map(entity -> viewOf(entity, true)).orElseGet(() -> unknown(serviceId, true));
   }
 
-  @Transactional
+  private ServiceProjectionEntity saveIfFresh(
+      String serviceId,
+      ServiceReadClient.RawProjection raw,
+      String sanitized,
+      Instant attemptStartedAt) {
+    try {
+      return tx.execute(s -> {
+        int updated =
+            projections.updateIfNotNewer(
+                serviceId,
+                raw.etag(),
+                raw.version(),
+                raw.observedAt(),
+                Instant.now(),
+                sanitized,
+                attemptStartedAt);
+        if (updated > 0) {
+          return projections.findById(serviceId).orElseThrow();
+        }
+        var existing = projections.findById(serviceId);
+        if (existing.isPresent()) {
+          return existing.get();
+        }
+        return projections.saveAndFlush(
+            ServiceProjectionEntity.of(
+                serviceId, raw.etag(), raw.version(), raw.observedAt(), sanitized));
+      });
+    } catch (org.springframework.dao.DataIntegrityViolationException race) {
+      log.info("投影并发写入竞争 service={},保留已落库版本", serviceId);
+      ServiceProjectionEntity winner =
+          tx.execute(s -> projections.findById(serviceId).orElse(null));
+      if (winner != null) {
+        return winner;
+      }
+      throw race;
+    }
+  }
+
+  @Transactional(rollbackFor = Exception.class)
   public int purgeExpired(Instant cutoff) {
     List<ServiceProjectionEntity> expired = projections.findByFetchedAtBefore(cutoff);
     projections.deleteAll(expired);

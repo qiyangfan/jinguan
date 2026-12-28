@@ -26,7 +26,7 @@ public class EntitlementQueryService {
     this.assembler = assembler;
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public List<EntitlementViews.PlanView> listPlans() {
     return plans.findAll().stream()
         .sorted(java.util.Comparator.comparing(PlanEntity::getPlanKey))
@@ -34,7 +34,7 @@ public class EntitlementQueryService {
         .toList();
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public List<EntitlementViews.BindingView> listBindings() {
     List<EntitlementViews.BindingView> views = new ArrayList<>();
     for (TenantPlanBindingEntity binding : bindings.findAllByOrderByTenantIdAsc()) {
@@ -44,7 +44,7 @@ public class EntitlementQueryService {
   }
 
   /** 租户权益快照:只含生效绑定;配额/权益键随套餐当前版本。 */
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public EntitlementViews.EntitlementSnapshot snapshot() {
     List<EntitlementViews.TenantEntitlement> entries = new ArrayList<>();
     for (TenantPlanBindingEntity binding : bindings.findAllByOrderByTenantIdAsc()) {

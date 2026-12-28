@@ -20,7 +20,7 @@ export function EntityCard({
     <Card className="min-w-0">
       <CardHeader className="flex flex-row items-start justify-between gap-2">
         <div className="min-w-0">
-          <CardTitle className="truncate text-base">{title}</CardTitle>
+          <CardTitle className="truncate">{title}</CardTitle>
           {subtitle ? <CardDescription className="truncate">{subtitle}</CardDescription> : null}
         </div>
         {badge}

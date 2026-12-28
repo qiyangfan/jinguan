@@ -16,8 +16,12 @@ describe("MobileCard", () => {
 
     expect(screen.getByText("订单 ord-1")).toBeInTheDocument();
     expect(screen.getByText("¥1.0")).toBeInTheDocument();
-    expect(screen.getByText("状态")).toBeInTheDocument();
-    expect(screen.getByText("待支付")).toBeInTheDocument();
+    const label = screen.getByText("状态");
+    const value = screen.getByText("待支付");
+    expect(label).toBeInTheDocument();
+    expect(value).toBeInTheDocument();
+    expect(label.parentElement).toHaveClass("flex-col");
+    expect(value).toHaveClass("text-left");
     expect(screen.getByText("操作区")).toBeInTheDocument();
   });
 

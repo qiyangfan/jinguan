@@ -13,6 +13,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
@@ -38,7 +39,12 @@ import org.springframework.web.util.UriComponentsBuilder;
  * (拆散即漏洞)反而失去单一执行点。方法多为私有小步,耦合对象数与协议步骤数一致,属领域固有复杂度。
  */
 @Service
-@SuppressWarnings({"PMD.CouplingBetweenObjects", "PMD.GodClass", "PMD.TooManyMethods"})
+@SuppressWarnings({
+  "PMD.CouplingBetweenObjects",
+  "PMD.ExcessiveImports",
+  "PMD.GodClass",
+  "PMD.TooManyMethods"
+})
 public class OidcLoginService {
 
   private static final Duration STATE_TTL = Duration.ofMinutes(10);
@@ -78,7 +84,7 @@ public class OidcLoginService {
   public record Start(String location, String state) {}
 
   /** 生成一次性 state、nonce 与 PKCE verifier 并返回Keycloak授权地址。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public Start start(String returnTo) {
     requireEnabled();
     String state = randomToken();
@@ -105,7 +111,7 @@ public class OidcLoginService {
   }
 
   /** 原子消费 state、交换 code、验签 id_token 后 JIT 建档并签发本地双 token。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   @SuppressWarnings("PMD.CyclomaticComplexity") // 单次回调的校验顺序不可拆散
   public TokenIssuer.TokenPair callback(String state, String code) {
     requireEnabled();
@@ -197,7 +203,7 @@ public class OidcLoginService {
             .retrieve()
             .body(Map.class);
     Object idToken = body == null ? null : body.get("id_token");
-    if (idToken == null || idToken.toString().isBlank()) {
+    if (idToken == null || StringUtils.isBlank(idToken.toString())) {
       throw new IllegalArgumentException("token 响应缺少 id_token");
     }
     return idToken.toString();
@@ -243,10 +249,7 @@ public class OidcLoginService {
   }
 
   private static String safeReturnTo(String returnTo) {
-    if (returnTo == null
-        || returnTo.isBlank()
-        || !returnTo.startsWith("/")
-        || returnTo.startsWith("//")) {
+    if (StringUtils.isBlank(returnTo) || !returnTo.startsWith("/") || returnTo.startsWith("//")) {
       return null;
     }
     return returnTo.length() > 512 ? null : returnTo;
@@ -275,7 +278,7 @@ public class OidcLoginService {
   }
 
   private static boolean blank(String value) {
-    return value == null || value.isBlank();
+    return StringUtils.isBlank(value);
   }
 
   /** 供测试与审计读取配置的只读视图。 */

@@ -80,6 +80,9 @@ bash scripts/control-restore.sh /backup/jinguan-2026-11-27.dump.enc
 
 - 通道：webhook（必需 allowlist + HMAC-SHA256 签名）与/或 email（独立 `spring.mail` 认证）。
   未配置通道时告警记录标记 FAILED 以便排查，不静默丢弃。
+- 投递网络调用有严格超时：webhook 连接 3s、请求 5s；SMTP 连接 5s、读/写各 10s，均可通过
+  `JINGUAN_ALERT_SMTP_{CONNECT,READ,WRITE}_TIMEOUT_MS` 调整，但必须远小于 10 分钟租约 TTL。
+  失去租约时旧任务被中断且在写回状态前再次检查租约持有权，不再标记送达或累计失败次数。
 - **防重放**：webhook 头 `X-Jinguan-Timestamp`（epoch 秒）参与签名，签名原文为
   `"{timestamp}.{raw_body}"`；接收方须校验 HMAC 并拒绝时间戳偏差超过 ±300s 的请求，
   同一 `dedup_key`/`id` 重复投递应幂等忽略。

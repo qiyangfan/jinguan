@@ -39,7 +39,7 @@ export default function KeysPage() {
   }
 
   return (
-    <section className="space-y-6">
+    <section className="space-y-4">
       <PageHeader title="密钥绑定" />
       <Card>
         <CardHeader>

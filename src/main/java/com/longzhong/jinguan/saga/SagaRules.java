@@ -23,9 +23,8 @@ final class SagaRules {
     return CommandStatus.isFailed(status);
   }
 
-  static boolean timedOut(SagaStepEntity step, int timeoutSeconds) {
-    return step.getStartedAt() != null
-        && step.getStartedAt().plusSeconds(timeoutSeconds).isBefore(Instant.now());
+  static boolean timedOut(Instant startedAt, int timeoutSeconds) {
+    return startedAt != null && startedAt.plusSeconds(timeoutSeconds).isBefore(Instant.now());
   }
 
   static String serviceIdOf(String action) {

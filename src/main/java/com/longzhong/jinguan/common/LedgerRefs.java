@@ -1,6 +1,7 @@
 package com.longzhong.jinguan.common;
 
 import java.util.UUID;
+import org.apache.commons.lang3.StringUtils;
 
 /** 账本 refId 前缀的统一登记点：一切资金幂等键的前缀收敛于此，防止跨模块漂移。 */
 public final class LedgerRefs {
@@ -31,11 +32,11 @@ public final class LedgerRefs {
 
   /** 管理员手工入账的账本幂等键；未提供时生成随机键。 */
   public static String forManualTopup(String refId) {
-    return refId == null || refId.isBlank() ? MANUAL_TOPUP + UUID.randomUUID() : refId;
+    return StringUtils.isBlank(refId) ? MANUAL_TOPUP + UUID.randomUUID() : refId;
   }
 
   /** 管理员调账扣减的账本幂等键；未提供时生成随机键。 */
   public static String forManualAdjust(String refId) {
-    return refId == null || refId.isBlank() ? MANUAL_ADJUST + UUID.randomUUID() : refId;
+    return StringUtils.isBlank(refId) ? MANUAL_ADJUST + UUID.randomUUID() : refId;
   }
 }

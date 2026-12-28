@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -92,7 +93,7 @@ public class OidcController {
         HttpHeaders.SET_COOKIE,
         stateCookie(OidcStateCookie.encode(OidcStateCookie.remove(states, state))).toString());
     String returnTo = login.returnTo(state);
-    String target = returnTo == null || returnTo.isBlank() ? login.frontendSuccessUrl() : returnTo;
+    String target = StringUtils.isBlank(returnTo) ? login.frontendSuccessUrl() : returnTo;
     return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(target)).build();
   }
 
@@ -101,7 +102,7 @@ public class OidcController {
       @CookieValue(name = AuthCookies.REFRESH_COOKIE, required = false) String refreshCookie) {
     authController.revokePresented(refreshCookie);
     String target = login.endSessionLocation();
-    if (target == null || target.isBlank()) {
+    if (StringUtils.isBlank(target)) {
       target = login.frontendSuccessUrl();
     }
     return ResponseEntity.status(HttpStatus.FOUND)

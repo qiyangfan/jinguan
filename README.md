@@ -94,6 +94,7 @@ React 19 + Vite 8(Rolldown)+ TypeScript 6 + Tailwind 4 + openapi-fetch(类型化
 
 ## 演进登记
 
+- **全仓评审收口(2026-12-28,`2026-12-28-full-review-remediation` 已归档)**:全仓评审确认的问题全部修复并验证。安全与并发:本地服务身份检查禁用标记、分块请求体大小限制、投影并发旧写与 `service_id` 校验、命令幂等提交独立事务、租户成员/套餐绑定/服务注册唯一键竞争收敛;流程与后台任务:Saga 补偿引用保留与超时重置、告警回退 JSON、租约续租/丢租协作停止与 SMTP 超时、用量事件按主键分批清理、命令清理批量查询引用、审计 CSV 公式注入与 `SELECT *` 清理、写事务回滚规则;前端:登录故障与未配置区分、JWT 中文用户名 UTF-8、移动端入口与 44px 触控高度、错误/空/加载状态、时间格式、拓扑删除确认、移动卡片布局与暗色主题变量补齐。后端 `mvn verify` 249 项测试全绿,前端 CI 门禁与浏览器测试全绿;不新增迁移、不改变对外契约。
 - 身份安全(2026-11-20,`unified-identity-oidc` 已归档):HS256→RS256 非对称签名 + JWKS 公钥发布;refresh 落库轮换、重用检测与 30 秒并发宽限;账号禁用(disabled)与欠费停服语义分离;首注册 ADMIN 以护栏行锁原子化。**签名密钥持久化**:挂载目录 `active.pem`(PKCS#8 私钥)+ `retired/*.pem`(退役公钥),kid 取公钥指纹(RFC 7638,跨重启稳定);轮换 = 旧 `active.pem` 移入 `retired/` 并重启,退役公钥至少保留至其签发 refresh 过期(默认 7 天)后移除,JWKS 全程同时发布新旧公钥;未挂载时退化为进程内临时密钥(启动告警,仅限开发)。IdP 由平台 Keycloak 提供。
 - **单一身份(2026-11-21)**:锦官删除本地注册/登录/改密与 `users` 密码列;主键改为Keycloak `sub`(`principals.subject`),账本/订单/API key/refresh/用量外键全部按 subject。新增 OIDC RP(`/auth/oidc/start|callback|enabled`,PKCE S256 + state 单次 + JWKS 验签)与 `/auth/logout/sso`;首登仅建无权限 USER 资料。break-glass 默认关闭,凭据只走环境变量、短时 ADMIN、逐次审计。旧 access/refresh 在 TTL 后自然失效;回滚依赖旧库快照。
 - Event Publication Registry(事件持久化+重放):当前支付入账为同事务强一致;

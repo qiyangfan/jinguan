@@ -5,34 +5,57 @@ import com.longzhong.jinguan.audit.AuditActor;
 import com.longzhong.jinguan.audit.AuditRecorder;
 import com.longzhong.jinguan.audit.AuditResults;
 import com.longzhong.jinguan.common.ForbiddenException;
+import jakarta.annotation.PostConstruct;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 多来源用量接收与聚合:幂等 (source,eventId,metric);LLM 计费行走 ingest,事件仅观测。 */
 @Service
+@SuppressWarnings("PMD.DoNotUseThreads") // 调度任务以线程中断作为协作停止信号
 public class UsageEventService {
+
+  private static final int MIN_PURGE_BATCH_SIZE = 1;
 
   private final UsageEventRepository events;
   private final UsageDailyAggregateRepository dailyAggregates;
   private final UsageEventValidation validation;
   private final AuditRecorder recorder;
+  private final TransactionTemplate requiresNew;
+  private final int purgeBatchSize;
 
   public UsageEventService(
       UsageEventRepository events,
       UsageDailyAggregateRepository dailyAggregates,
       UsageEventValidation validation,
-      AuditRecorder recorder) {
+      AuditRecorder recorder,
+      PlatformTransactionManager transactionManager,
+      @Value("${jinguan.usage.purge-batch-size:1000}") int purgeBatchSize) {
     this.events = events;
     this.dailyAggregates = dailyAggregates;
     this.validation = validation;
     this.recorder = recorder;
+    this.requiresNew = new TransactionTemplate(transactionManager);
+    this.requiresNew.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
+    this.purgeBatchSize = purgeBatchSize;
+  }
+
+  @PostConstruct
+  void validatePurgeBatchSize() {
+    if (purgeBatchSize < MIN_PURGE_BATCH_SIZE) {
+      throw new IllegalArgumentException("jinguan.usage.purge-batch-size 必须大于 0");
+    }
   }
 
   /** 单条事件输入。 */
@@ -61,7 +84,7 @@ public class UsageEventService {
       LocalDate day,
       long quantity) {}
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public BatchResult accept(String source, List<EventInput> inputs) {
     int received = 0;
     int accepted = 0;
@@ -91,8 +114,9 @@ public class UsageEventService {
 
   /** 聚合未聚合事件到日聚合,并标记已聚合;可重复执行(幂等靠 aggregated_at 标记)。 */
   @SuppressWarnings("PMD.AvoidInstantiatingObjectsInLoops") // 每个聚合键仅创建一个累积器,与行数无关
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public int aggregatePending() {
+    ensureNotInterrupted();
     List<UsageEventEntity> pending =
         events.findByAggregatedAtIsNullOrderByOccurredAtAsc(Limit.of(2000));
     if (pending.isEmpty()) {
@@ -100,13 +124,14 @@ public class UsageEventService {
     }
     Map<GroupKey, Group> groups = new LinkedHashMap<>();
     for (UsageEventEntity event : pending) {
+      ensureNotInterrupted();
       LocalDate day = event.getOccurredAt().atZone(ZoneOffset.UTC).toLocalDate();
       GroupKey key =
           new GroupKey(
               event.getSource(),
-              nullToEmpty(event.getTenantKey()),
-              nullToEmpty(event.getSubject()),
-              nullToEmpty(event.getModel()),
+              StringUtils.defaultString(event.getTenantKey()),
+              StringUtils.defaultString(event.getSubject()),
+              StringUtils.defaultString(event.getModel()),
               event.getMetric(),
               day);
       Group group = groups.get(key);
@@ -117,8 +142,10 @@ public class UsageEventService {
       group.add(event.getQuantity());
     }
     for (Group group : groups.values()) {
+      ensureNotInterrupted();
       persistGroup(group);
     }
+    ensureNotInterrupted();
     pending.forEach(UsageEventEntity::markAggregated);
     events.saveAll(pending);
     recorder.record(
@@ -133,14 +160,20 @@ public class UsageEventService {
     return pending.size();
   }
 
+  private static void ensureNotInterrupted() {
+    if (Thread.currentThread().isInterrupted()) {
+      throw new CancellationException("用量处理任务被中断");
+    }
+  }
+
   private void persistGroup(Group group) {
     UsageEventEntity sample = group.sample;
     var existing =
         dailyAggregates.findBySourceAndTenantKeyAndSubjectAndModelAndMetricAndDay(
             sample.getSource(),
-            nullToEmpty(sample.getTenantKey()),
-            nullToEmpty(sample.getSubject()),
-            nullToEmpty(sample.getModel()),
+            StringUtils.defaultString(sample.getTenantKey()),
+            StringUtils.defaultString(sample.getSubject()),
+            StringUtils.defaultString(sample.getModel()),
             sample.getMetric(),
             group.day);
     if (existing.isPresent()) {
@@ -150,19 +183,29 @@ public class UsageEventService {
       dailyAggregates.save(
           UsageDailyAggregateEntity.of(
               sample.getSource(),
-              nullToEmpty(sample.getTenantKey()),
-              nullToEmpty(sample.getSubject()),
-              nullToEmpty(sample.getModel()),
+              StringUtils.defaultString(sample.getTenantKey()),
+              StringUtils.defaultString(sample.getSubject()),
+              StringUtils.defaultString(sample.getModel()),
               sample.getMetric(),
               group.day,
               group.quantity));
     }
   }
 
-  /** 只清理已聚合事件;未聚合事件保留。按主键分批删除,避免一次性载入全部过期实体。 */
-  @Transactional
+  /** 只清理已聚合事件;未聚合事件保留。按主键分批、每批独立事务删除,避免大事务与长锁。 */
   public int purgeAggregated(Instant cutoff) {
-    int purged = events.deleteAggregatedBefore(cutoff);
+    int purged = 0;
+    while (!Thread.currentThread().isInterrupted()) {
+      Integer deleted =
+          requiresNew.execute(status -> {
+            List<String> ids = events.findAggregatedIdsBefore(cutoff, Limit.of(purgeBatchSize));
+            return ids.isEmpty() ? 0 : events.deleteByIdIn(ids);
+          });
+      if (deleted == null || deleted == 0) {
+        break;
+      }
+      purged += deleted;
+    }
     if (purged == 0) {
       return 0;
     }
@@ -183,13 +226,13 @@ public class UsageEventService {
 
   public static final int AGGREGATE_MAX_LIMIT = 5000;
 
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public List<AggregateView> queryAggregates(UsageAggregateQuery query) {
     return queryAggregates(query, AGGREGATE_DEFAULT_LIMIT);
   }
 
   /** 维度过载查询:过滤与行数上限在数据库层完成;空白维度视为不过滤,limit 超 5000 拒绝。 */
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public List<AggregateView> queryAggregates(UsageAggregateQuery query, int limit) {
     if (limit <= 0 || limit > AGGREGATE_MAX_LIMIT) {
       throw new IllegalArgumentException(
@@ -219,7 +262,7 @@ public class UsageEventService {
 
   /** 查询维度归一化:空白串按不过滤处理,避免 SQL 空串与 NULL 语义差异外泄到仓储层。 */
   private static String normalize(String value) {
-    return value == null || value.isBlank() ? null : value;
+    return StringUtils.isBlank(value) ? null : value;
   }
 
   /** 健康通道的服务绑定校验:健康事件只能来自所属服务。 */
@@ -227,10 +270,6 @@ public class UsageEventService {
     if (bodyServiceId == null || !bodyServiceId.equals(principalServiceId)) {
       throw new ForbiddenException("服务身份与健康事件来源不一致");
     }
-  }
-
-  private static String nullToEmpty(String value) {
-    return value == null ? "" : value;
   }
 
   /** 聚合键用结构化记录,避免维度值含分隔符时串键;tenant/subject/model 已归一为空串。 */

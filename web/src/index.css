@@ -20,6 +20,14 @@
   }
 }
 
+/* 移动端表单控件统一保证 44px 触控高度；共享 ui/ 标准件与 kongming 保持逐字节一致。 */
+@media (width < 48rem) {
+  [data-slot="input"],
+  [data-slot="select-trigger"] {
+    min-height: 2.75rem;
+  }
+}
+
 /* 为全屏表单、贴边浮层和横屏刘海提供安全区工具类。 */
 @utility pb-safe {
   padding-bottom: var(--kb-safe-bottom);
@@ -66,6 +74,12 @@
   /* 控件和开关轨道底色，独立于边框值。 */
   --input-fill: #dfe3de;
   --ring: #c9a063; /* 鎏金 */
+
+  /* 品牌点缀色与渐变 token，暗色需在 .dark 同步覆盖。 */
+  --gild: #c9a063;
+  --grad-from: #2e4a56; /* 黛瓦 */
+  --grad-mid: #1d3742; /* 深黛 */
+  --grad-end: #0f1a22; /* 青墨 */
 }
 
 .dark {
@@ -93,6 +107,12 @@
   --input: #62767c; /* 控件边界 */
   --input-fill: #2a363a; /* 控件底色 */
   --ring: #c9a063;
+
+  /* 品牌点缀色与渐变暗色值。 */
+  --gild: #dcc08a;
+  --grad-from: #1b2d35;
+  --grad-mid: #122229;
+  --grad-end: #091116;
 }
 
 @theme inline {
@@ -135,12 +155,12 @@
   --color-ring: var(--ring);
 
   /* 品牌点缀色。 */
-  --color-gild: #c9a063;
+  --color-gild: var(--gild);
 
   /* 品牌渐变色。 */
-  --color-grad-from: #2e4a56; /* 黛瓦 */
-  --color-grad-mid: #1d3742; /* 深黛 */
-  --color-grad-end: #0f1a22; /* 青墨 */
+  --color-grad-from: var(--grad-from);
+  --color-grad-mid: var(--grad-mid);
+  --color-grad-end: var(--grad-end);
 
   /* 时间轴状态动画。 */
   --animate-timeline-ping: timeline-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;

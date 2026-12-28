@@ -1,6 +1,7 @@
 package com.longzhong.jinguan.common;
 
 import java.util.regex.Pattern;
+import org.apache.commons.lang3.StringUtils;
 
 /** 领域键的统一形态：严格键（tenant/plan/package）与宽松键（entry/metric/dimension）。 */
 public final class DomainKeys {
@@ -34,7 +35,7 @@ public final class DomainKeys {
 
   /** 归一幂等键：空白视为未提供返回 null，其余去首尾空白；超 128 字符拒绝。 */
   public static String normalizeIdempotencyKey(String idempotencyKey) {
-    String key = idempotencyKey == null || idempotencyKey.isBlank() ? null : idempotencyKey.trim();
+    String key = StringUtils.isBlank(idempotencyKey) ? null : idempotencyKey.trim();
     if (key != null && key.length() > MAX_IDEMPOTENCY_KEY) {
       throw new IllegalArgumentException("idempotencyKey 不超过 128 字符");
     }

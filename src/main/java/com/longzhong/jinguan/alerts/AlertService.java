@@ -61,7 +61,7 @@ public class AlertService {
 
   /** 去重窗口内同 dedup_key 只保留一条;返回是否新建。 */
   @SuppressWarnings("PMD.UseObjectForClearerAPI") // 告警字段均为独立必填维度,容器对象只增样板
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public boolean raise(
       String type,
       String severity,
@@ -104,7 +104,7 @@ public class AlertService {
     return true;
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public void ack(String id, String actor) {
     AlertEventEntity event =
         repository
@@ -123,7 +123,7 @@ public class AlertService {
         AuditResults.SUCCESS);
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public List<AlertView> list(int limit) {
     return repository
         .findAllByOrderByCreatedAtDesc(Limit.of(Math.min(Math.max(limit, 1), 200)))
@@ -158,10 +158,17 @@ public class AlertService {
       return mapper.writeValueAsString(payload);
     } catch (JacksonException e) {
       // 载荷不可序列化时降级为键集掩码,不丢弃告警,但必须留痕。
-      log.warn("告警载荷序列化失败,以键集代替: {}", e.getOriginalMessage());
-      return payload.keySet().stream()
-          .map(k -> "\"" + k + "\":\"" + Redaction.MASK + "\"")
-          .collect(java.util.stream.Collectors.joining(",", "{", "}"));
+      log.warn("告警载荷序列化失败,以键集代替: {}", e.getClass().getSimpleName());
+      Map<String, Object> keySet = new java.util.LinkedHashMap<>();
+      for (String key : payload.keySet()) {
+        keySet.put(key, Redaction.MASK);
+      }
+      try {
+        return mapper.writeValueAsString(keySet);
+      } catch (JacksonException fallbackException) {
+        log.error("告警键集序列化失败,以空对象代替: {}", fallbackException.getClass().getSimpleName());
+        return "{}";
+      }
     }
   }
 }

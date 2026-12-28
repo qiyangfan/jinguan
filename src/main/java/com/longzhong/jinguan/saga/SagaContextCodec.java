@@ -2,6 +2,7 @@ package com.longzhong.jinguan.saga;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -36,7 +37,7 @@ class SagaContextCodec {
   }
 
   JsonNode parseNode(String json) {
-    if (json == null || json.isBlank()) {
+    if (StringUtils.isBlank(json)) {
       return mapper.createObjectNode();
     }
     try {

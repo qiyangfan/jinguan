@@ -479,10 +479,28 @@ class ControlRuntimeIntegrationTest extends ControlTestSupport {
     claimAndAck("kongming", "SUCCEEDED", null);
     sagaService.advance(sagaId);
     claimAndAck("muniu", "FAILED", "模型回滚测试失败");
+    jdbc.update(
+        "UPDATE saga_steps SET started_at = ? WHERE saga_id = ? AND seq = 2",
+        Timestamp.from(Instant.now().minus(2, ChronoUnit.HOURS)),
+        sagaId);
     sagaService.advance(sagaId);
     if (com.longzhong.jinguan.saga.SagaStatus.COMPENSATING.equals(
         sagaQuery.view(sagaId).status())) {
+      sagaService.advance(sagaId);
+      expectTrue(
+          "COMPENSATING".equals(sagaQuery.view(sagaId).status()), "刚提交的补偿命令不能继承已超时的服务步骤开始时间");
       claimAndAck("kongming", "SUCCEEDED", null);
+      String compensationCommandId =
+          jdbc.queryForObject(
+              "SELECT id FROM control_commands WHERE idempotency_key LIKE ?",
+              String.class,
+              "saga:" + sagaId + ":comp:%");
+      jdbc.update(
+          "UPDATE control_commands SET finished_at = ? WHERE id = ?",
+          Timestamp.from(Instant.now().minus(2, ChronoUnit.HOURS)),
+          compensationCommandId);
+      commandMaintenance.purgeFinished(Instant.now().minus(1, ChronoUnit.HOURS));
+      expectStatus(200, adminGet(adminToken, "/admin/commands/" + compensationCommandId));
       sagaService.advance(sagaId);
     }
     expectTrue("COMPENSATED".equals(sagaQuery.view(sagaId).status()), "服务失败后流程应补偿完成");

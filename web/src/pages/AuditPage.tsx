@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { useHeuristicPage } from "@/hooks/use-heuristic-page";
 import { errorDetail } from "@/lib/api";
 import { type AuditFilter, downloadAuditCsv, fetchAudit } from "@/lib/control-api";
+import { formatDateTime } from "@/lib/datetime";
 
 const PAGE_SIZE = 20;
 
@@ -114,7 +115,7 @@ export default function AuditPage() {
             <EntityCard
               key={audit.id}
               title={audit.action}
-              subtitle={audit.occurredAt ?? ""}
+              subtitle={formatDateTime(audit.occurredAt)}
               badge={<StatusBadge meta={AUDIT_RESULT} value={audit.result} />}
               rows={[
                 { label: "actor", value: `${audit.actor}（${audit.actorKind}）` },

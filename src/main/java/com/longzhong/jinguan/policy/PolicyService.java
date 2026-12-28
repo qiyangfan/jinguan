@@ -11,6 +11,7 @@ import com.longzhong.jinguan.tenant.TenantQueryService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -50,7 +51,7 @@ public class PolicyService {
 
   /** 创建策略包引用;service_id 必须是身份目录中的已知服务。 */
   @SuppressWarnings("PMD.UseObjectForClearerAPI") // 参数均为必填的独立字段,容器对象只增样板
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public PolicyViews.PolicyPackageView create(
       String packageKey,
       String serviceId,
@@ -107,7 +108,7 @@ public class PolicyService {
 
   /** 激活指定规则集版本;同版本重复激活为幂等空操作。 */
   @SuppressWarnings("PMD.UseObjectForClearerAPI") // 参数均为必填的独立字段,容器对象只增样板
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public PolicyViews.PolicyPackageView activate(
       String id,
       String rulesetVersion,
@@ -145,7 +146,7 @@ public class PolicyService {
 
   /** 回滚到上一激活版本。 */
   @SuppressWarnings("PMD.UseObjectForClearerAPI") // 参数均为必填的独立字段,容器对象只增样板
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public PolicyViews.PolicyPackageView rollback(
       String id, String reason, boolean confirmed, String actorSubject, String actorRole) {
     validation.requireReason(reason);
@@ -172,7 +173,7 @@ public class PolicyService {
     return viewOf(policy);
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public List<PolicyViews.PolicyPackageView> list() {
     return packages.findAll().stream()
         .sorted(java.util.Comparator.comparing(PolicyPackageEntity::getPackageKey))
@@ -181,7 +182,7 @@ public class PolicyService {
   }
 
   /** 按服务投影:只含已激活的策略包引用。 */
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public PolicyViews.PolicySnapshot snapshotFor(String serviceId) {
     List<PolicyViews.PackageRef> refs = new ArrayList<>();
     for (PolicyPackageEntity policy : packages.findAll()) {
@@ -203,12 +204,12 @@ public class PolicyService {
 
   private ResolvedScope resolveScope(String scope, String tenantId) {
     if (!TENANT_SCOPE.equals(scope)) {
-      if (tenantId != null && !tenantId.isBlank()) {
+      if (StringUtils.isNotBlank(tenantId)) {
         throw new IllegalArgumentException("GLOBAL 作用域不接受 tenantId");
       }
       return new ResolvedScope(null, null);
     }
-    if (tenantId == null || tenantId.isBlank()) {
+    if (StringUtils.isBlank(tenantId)) {
       throw new IllegalArgumentException("TENANT 作用域必须提供 tenantId");
     }
     return new ResolvedScope(tenantId, tenants.requireActive(tenantId).tenantKey());

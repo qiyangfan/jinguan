@@ -104,4 +104,40 @@ describe("TopologyPage", () => {
 
     await waitFor(() => expect(screen.queryByLabelText("存在未保存修改")).not.toBeInTheDocument());
   });
+
+  it("删除路由候选和能力声明前需要确认", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchTopology).mockResolvedValue({
+      ...TOPOLOGY,
+      models: [
+        {
+          provider: "deepseek",
+          model: "deepseek-chat",
+          drop_params: [],
+          thinking_lock: false,
+          max_output_tokens: 0,
+        },
+      ],
+    });
+    renderWithQuery(<TopologyPage />);
+
+    await screen.findByText("供应商(1)");
+    await user.click(screen.getByRole("button", { name: "删除该候选" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent(
+      "将从路由 deepseek-chat 中移除候选 deepseek/deepseek-chat",
+    );
+    await user.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.getByRole("button", { name: "删除该候选" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "删除该候选" }));
+    await user.click(screen.getByRole("button", { name: "删除" }));
+    expect(screen.queryByRole("button", { name: "删除该候选" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "删除该能力" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent(
+      "将从能力目录中移除 deepseek/deepseek-chat",
+    );
+    await user.click(screen.getByRole("button", { name: "删除" }));
+    expect(screen.queryByRole("button", { name: "删除该能力" })).not.toBeInTheDocument();
+  });
 });

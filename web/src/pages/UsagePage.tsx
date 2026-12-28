@@ -124,7 +124,7 @@ export default function UsagePage() {
   }
 
   return (
-    <section className="space-y-6">
+    <section className="space-y-4">
       <PageHeader
         title="用量观测"
         description="非计费事件按来源/租户/模型分桶展示;计费明细见钱包页,不合并为无来源总额。"

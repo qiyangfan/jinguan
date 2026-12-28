@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
@@ -122,7 +123,7 @@ public final class JwtService {
         return null;
       }
       String subject = token.getSubject();
-      if (subject == null || subject.isBlank()) {
+      if (StringUtils.isBlank(subject)) {
         return null;
       }
       return new LoginUser(

@@ -5,6 +5,7 @@ import com.longzhong.jinguan.common.DomainKeys;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.apache.commons.lang3.StringUtils;
 
 /** 租户域输入校验;失败抛 IllegalArgumentException(400)。 */
 final class TenantValidation {
@@ -32,7 +33,7 @@ final class TenantValidation {
   }
 
   static String requireName(String name) {
-    if (name == null || name.isBlank() || name.length() > MAX_NAME) {
+    if (StringUtils.isBlank(name) || name.length() > MAX_NAME) {
       throw new IllegalArgumentException("租户名称必填且不超过 128 字符");
     }
     return name.trim();

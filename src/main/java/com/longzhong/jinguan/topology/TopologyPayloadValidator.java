@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
+import org.springframework.util.CollectionUtils;
 
 /** 校验整包拓扑并归一 key 权重；规则与 muniu 应用侧一致。 */
 @Component
@@ -69,7 +71,7 @@ class TopologyPayloadValidator {
       List<TopologyService.RouteCandidate> candidates,
       Map<String, TopologyService.ProviderDef> byName) {
     requireText(alias, "model_routes alias");
-    if (candidates == null || candidates.isEmpty()) {
+    if (CollectionUtils.isEmpty(candidates)) {
       throw new IllegalArgumentException("alias %s 候选列表不能为空".formatted(alias));
     }
     for (TopologyService.RouteCandidate c : candidates) {
@@ -101,7 +103,7 @@ class TopologyPayloadValidator {
   }
 
   private void requireText(String value, String field) {
-    if (value == null || value.isBlank()) {
+    if (StringUtils.isBlank(value)) {
       throw new IllegalArgumentException(field + " 不能为空");
     }
   }

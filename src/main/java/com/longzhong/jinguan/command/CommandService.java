@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Value;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,25 +28,25 @@ public class CommandService {
   private static final String UNKNOWN_SERVICE = "serviceId 不在服务身份目录: ";
 
   private final ControlCommandRepository commands;
+  private final CommandSubmitWriter submitWriter;
   private final CommandActionCatalog catalog;
   private final ServiceAuthService serviceAuth;
   private final CommandViewMapper views;
   private final AuditRecorder recorder;
-  private final int defaultMaxAttempts;
 
   public CommandService(
       ControlCommandRepository commands,
+      CommandSubmitWriter submitWriter,
       CommandActionCatalog catalog,
       ServiceAuthService serviceAuth,
       CommandViewMapper views,
-      AuditRecorder recorder,
-      @Value("${jinguan.commands.max-attempts:3}") int defaultMaxAttempts) {
+      AuditRecorder recorder) {
     this.commands = commands;
+    this.submitWriter = submitWriter;
     this.catalog = catalog;
     this.serviceAuth = serviceAuth;
     this.views = views;
     this.recorder = recorder;
-    this.defaultMaxAttempts = defaultMaxAttempts;
   }
 
   /** 命令视图;params/result 为 JSON 节点。 */
@@ -72,7 +72,6 @@ public class CommandService {
   public record SubmitResult(CommandView command, boolean replayed) {}
 
   @SuppressWarnings("PMD.UseObjectForClearerAPI") // 提交字段均为必需契约值,容器对象只增样板
-  @Transactional
   public SubmitResult submit(
       String serviceId,
       String action,
@@ -95,42 +94,21 @@ public class CommandService {
     ControlCommandEntity command;
     try {
       command =
-          commands.save(
-              ControlCommandEntity.pending(
-                  serviceId,
-                  action,
-                  actionSchemaVersion,
-                  paramsJson,
-                  reason,
-                  actorSubject,
-                  key,
-                  defaultMaxAttempts));
+          submitWriter.create(
+              serviceId, action, actionSchemaVersion, paramsJson, reason, actorSubject, key);
     } catch (org.springframework.dao.DataIntegrityViolationException e) {
-      // 并发同 key:唯一索引兜底,重读已存在命令返回重放
+      // 独立事务已回滚,此处重读不会碰到已标记回滚的提交事务。
       command =
           commands
               .findByIdempotencyKey(key)
               .orElseThrow(() -> new IllegalStateException("命令幂等冲突", e));
       return new SubmitResult(views.viewOf(command), true);
     }
-    recorder.record(
-        actorOf(actorSubject),
-        AuditActions.COMMAND_SUBMIT,
-        "command",
-        command.getId(),
-        null,
-        reason,
-        Map.of(
-            "serviceId", serviceId,
-            "action", action,
-            "actionSchemaVersion", actionSchemaVersion,
-            "idempotencyKey", key),
-        AuditResults.SUCCESS);
     return new SubmitResult(views.viewOf(command), false);
   }
 
   /** 服务领取命令;每个实例领取后 attempts+1。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public List<CommandView> claim(ServicePrincipal principal, int limit) {
     int safeLimit = Math.min(Math.max(limit, 1), 50);
     List<ControlCommandEntity> pending =
@@ -155,7 +133,7 @@ public class CommandService {
   }
 
   private void requireKnownService(String serviceId) {
-    if (serviceId == null || serviceId.isBlank()) {
+    if (StringUtils.isBlank(serviceId)) {
       throw new IllegalArgumentException("serviceId 必填");
     }
     Set<String> serviceIds =
@@ -169,11 +147,5 @@ public class CommandService {
 
   private static void requireReason(String reason) {
     ChangeReason.require(reason);
-  }
-
-  private static AuditActor actorOf(String actorSubject) {
-    return actorSubject == null || actorSubject.isBlank()
-        ? AuditActor.system()
-        : AuditActor.user(actorSubject, "ADMIN");
   }
 }

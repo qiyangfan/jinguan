@@ -8,6 +8,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -53,11 +54,15 @@ public class ServiceReadClient {
       throw new IOException("服务只读 API 返回 " + response.statusCode());
     }
     JsonNode body = mapper.readTree(response.body());
+    String responseServiceId = textOf(body, "service_id");
+    if (StringUtils.isBlank(responseServiceId) || !serviceId.equals(responseServiceId)) {
+      throw new IOException(
+          "服务只读 API 返回的 service_id 不匹配: 期望 " + serviceId + ", 实际 " + responseServiceId);
+    }
     String version = textOf(body, "version");
     String etag = textOf(body, "etag");
     String observedText = textOf(body, "observed_at");
-    Instant observedAt =
-        observedText == null || observedText.isBlank() ? null : Instant.parse(observedText);
+    Instant observedAt = StringUtils.isBlank(observedText) ? null : Instant.parse(observedText);
     JsonNode sections = body.path("sections");
     return new RawProjection(
         version,

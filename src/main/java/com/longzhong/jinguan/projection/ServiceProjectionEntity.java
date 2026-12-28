@@ -45,14 +45,6 @@ public class ServiceProjectionEntity {
     return entity;
   }
 
-  void refresh(String etag, String version, Instant observedAt, String payloadJson) {
-    this.etag = etag;
-    this.version = version;
-    this.observedAt = observedAt;
-    this.fetchedAt = Instant.now();
-    this.payloadJson = payloadJson;
-  }
-
   public String getServiceId() {
     return serviceId;
   }

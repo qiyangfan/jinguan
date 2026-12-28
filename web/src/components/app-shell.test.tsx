@@ -43,6 +43,16 @@ describe("AppShell", () => {
     expect(screen.getAllByText("alice · 管理员").length).toBeGreaterThan(0);
   });
 
+  it("移动主导航保留控制台入口", () => {
+    renderShell();
+
+    const mobileNavigation = screen.getByRole("navigation", { name: "主导航" });
+    expect(
+      mobileNavigation.querySelector('a[href="/control"]'),
+      "移动端可以通过控制台入口打开其余管理页面",
+    ).not.toBeNull();
+  });
+
   it("普通用户看不到管理员导航", () => {
     userState.current = { subject: "sub-bob", username: "bob", role: "USER" };
     renderShell();

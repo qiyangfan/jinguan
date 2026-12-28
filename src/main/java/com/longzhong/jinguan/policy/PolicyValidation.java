@@ -5,6 +5,7 @@ import com.longzhong.jinguan.common.DomainKeys;
 import com.longzhong.jinguan.serviceidentity.ServiceAuthService;
 import java.util.Locale;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 /** 策略包输入校验:包键/作用域/规则集引用/service_id 目录一致性。 */
@@ -29,7 +30,7 @@ class PolicyValidation {
   }
 
   String requireKnownService(String serviceId) {
-    if (serviceId == null || serviceId.isBlank()) {
+    if (StringUtils.isBlank(serviceId)) {
       throw new IllegalArgumentException("serviceId 必填");
     }
     boolean known =
@@ -49,7 +50,7 @@ class PolicyValidation {
   }
 
   String normalizeRulesetVersion(String rulesetVersion) {
-    if (rulesetVersion == null || rulesetVersion.isBlank()) {
+    if (StringUtils.isBlank(rulesetVersion)) {
       return null;
     }
     if (rulesetVersion.length() > MAX_RULESET_VERSION) {

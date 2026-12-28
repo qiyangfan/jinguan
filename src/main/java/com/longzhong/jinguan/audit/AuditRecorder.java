@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import tools.jackson.core.JacksonException;
@@ -32,7 +33,7 @@ public class AuditRecorder {
 
   /** 记录一条审计;结果为 SUCCESS/DENIED/FAILED。 */
   @SuppressWarnings("PMD.UseObjectForClearerAPI") // 审计字段均为独立必填维度,容器对象只增样板
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public String record(
       AuditActor actor,
       String action,
@@ -43,7 +44,7 @@ public class AuditRecorder {
       Map<String, Object> summary,
       String result) {
     String summaryJson =
-        summary == null || summary.isEmpty() ? null : serialize(Redaction.redact(summary));
+        CollectionUtils.isEmpty(summary) ? null : serialize(Redaction.redact(summary));
     String id = UUID.randomUUID().toString();
     repository.save(
         ControlAuditEntity.of(
@@ -71,9 +72,14 @@ public class AuditRecorder {
       return mapper.writeValueAsString(summary);
     } catch (JacksonException e) {
       log.warn("审计摘要序列化失败,以键集代替: {}", e.getOriginalMessage());
-      return summary.keySet().stream()
-          .map(k -> "\"" + k + "\":\"" + Redaction.MASK + "\"")
-          .collect(java.util.stream.Collectors.joining(",", "{", "}"));
+      Map<String, Object> fallback = new java.util.LinkedHashMap<>();
+      summary.keySet().forEach(key -> fallback.put(key, Redaction.MASK));
+      try {
+        return mapper.writeValueAsString(fallback);
+      } catch (JacksonException fallbackError) {
+        log.warn("审计摘要键集序列化仍失败,落空对象: {}", fallbackError.getOriginalMessage());
+        return "{}";
+      }
     }
   }
 

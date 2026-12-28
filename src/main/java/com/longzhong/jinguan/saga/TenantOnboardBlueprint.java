@@ -3,6 +3,7 @@ package com.longzhong.jinguan.saga;
 import com.longzhong.jinguan.common.DomainKeys;
 import java.util.List;
 import java.util.Map;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 /** 租户开通流程:创建租户 → 绑定套餐 → 服务开通 → 套餐下发。 */
@@ -59,7 +60,7 @@ class TenantOnboardBlueprint implements SagaBlueprint {
       return null;
     }
     Object value = params.get(key);
-    return value instanceof String text && !text.isBlank() ? text.trim() : null;
+    return value instanceof String text && StringUtils.isNotBlank(text) ? text.trim() : null;
   }
 
   private static String requireKey(String value, String field) {
@@ -67,7 +68,7 @@ class TenantOnboardBlueprint implements SagaBlueprint {
   }
 
   private static String requireName(String name) {
-    if (name == null || name.isBlank() || name.length() > MAX_NAME) {
+    if (StringUtils.isBlank(name) || name.length() > MAX_NAME) {
       throw new IllegalArgumentException("name 必填且不超过 " + MAX_NAME + " 字符");
     }
     return name;

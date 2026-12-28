@@ -22,7 +22,7 @@ public class SuspensionService {
   }
 
   /** 在独立事务中标记停服，避免调用方回滚时丢失欠费状态。 */
-  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
   public boolean markSuspended(String subject) {
     int updated = users.suspendIfClear(subject, Instant.now());
     if (updated > 0) {
@@ -33,7 +33,7 @@ public class SuspensionService {
   }
 
   /** 与入账同事务恢复停服。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public boolean clearIfSuspended(String subject) {
     int updated = users.resumeIfSuspended(subject);
     if (updated > 0) {
@@ -44,19 +44,19 @@ public class SuspensionService {
   }
 
   /** 查询全部停服用户 ID。 */
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public List<String> suspendedSubjects() {
     return users.findSuspendedSubjects();
   }
 
   /** 查询 key-revocations 下发版本。 */
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public long keyRevocationVersion() {
     return watermarks.versionOf(WATERMARK_KEY_REVOCATIONS).orElse(0L);
   }
 
   /** 增加 key-revocations 水位；须与名单变更同事务调用。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public void bumpKeyRevocationVersion() {
     watermarks.bump(WATERMARK_KEY_REVOCATIONS);
   }

@@ -34,11 +34,13 @@ export function MobileCard({
         ) : null}
       </div>
       {rows && rows.length > 0 ? (
-        <dl className="mt-2 space-y-1.5">
+        <dl className="mt-2 space-y-2">
           {rows.map((row, i) => (
-            <div key={i} className="flex items-baseline justify-between gap-3 text-sm">
-              <dt className="shrink-0 text-muted-foreground">{row.label}</dt>
-              <dd className={cn("min-w-0 truncate text-right", row.valueClassName)}>{row.value}</dd>
+            <div key={i} className="flex flex-col items-start gap-0.5 text-sm">
+              <dt className="text-muted-foreground">{row.label}</dt>
+              <dd className={cn("w-full min-w-0 break-words text-left", row.valueClassName)}>
+                {row.value}
+              </dd>
             </div>
           ))}
         </dl>

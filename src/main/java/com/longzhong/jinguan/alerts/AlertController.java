@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -110,7 +111,7 @@ public class AlertController {
 
   private void requireOperationalToken(String token) {
     String expected = properties.operationalToken();
-    if (expected == null || expected.isBlank()) {
+    if (StringUtils.isBlank(expected)) {
       throw new UnauthorizedException("运维告警通道未启用");
     }
     byte[] expectedBytes = expected.getBytes(StandardCharsets.UTF_8);

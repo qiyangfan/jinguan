@@ -43,6 +43,22 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("auth-store 会话行为", () => {
+  it("正确解码非 ASCII 用户名", async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      if (pathOf(input) === "/auth/refresh") {
+        return jsonResponse(200, {
+          token: makeJwt({ sub: "sub-zhang", username: "张三", role: "USER" }),
+        });
+      }
+      throw new Error("unexpected path: " + pathOf(input));
+    });
+
+    const useAuth = await loadStore();
+    await useAuth.getState().bootstrap();
+
+    expect(useAuth.getState().user?.username).toBe("张三");
+  });
+
   it("bootstrap:凭 refresh cookie 恢复会话——页面刷新不掉登录", async () => {
     fetchMock.mockImplementation((input: RequestInfo | URL) => {
       if (pathOf(input) === "/auth/refresh") {

@@ -32,8 +32,18 @@ export interface Draft {
   models: ModelRow[];
 }
 
-/** 用 type 区分删除对象：路由别名与供应商名可以重名。 */
-export type PendingDelete = { type: "provider" | "route"; value: string } | null;
+/** 区分待删除对象，避免路由别名、供应商名或草稿行互相混淆。 */
+export type PendingDelete =
+  | { type: "provider" | "route"; value: string }
+  | {
+      type: "candidate";
+      routeIndex: number;
+      candidateIndex: number;
+      routeAlias: string;
+      value: string;
+    }
+  | { type: "model"; modelIndex: number; value: string }
+  | null;
 
 /** 供应商编辑表单态。 */
 export interface ProviderFormState {

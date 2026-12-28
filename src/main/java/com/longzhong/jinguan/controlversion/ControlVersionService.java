@@ -18,7 +18,7 @@ public class ControlVersionService {
   }
 
   /** 在当前事务内递增快照版本并返回新值。 */
-  @Transactional(propagation = Propagation.MANDATORY)
+  @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
   public long bump() {
     ControlVersionEntity row =
         versions
@@ -28,13 +28,13 @@ public class ControlVersionService {
     return versions.save(row).getVersion();
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public long current() {
     return currentRow().getVersion();
   }
 
   /** 与版本同源固化的观察时间;同版本多次拉取保持一致。 */
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public Instant observedAt() {
     Instant observedAt = currentRow().getObservedAt();
     return observedAt == null ? Instant.EPOCH : observedAt;

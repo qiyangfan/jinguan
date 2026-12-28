@@ -222,7 +222,7 @@ export default function PricingPage() {
       : TIMEZONES;
 
   return (
-    <section className="space-y-6">
+    <section className="space-y-4">
       <PageHeader title="价目管理" />
       {error && <p className="text-sm text-destructive">{error}</p>}
 

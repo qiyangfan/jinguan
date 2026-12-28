@@ -201,7 +201,7 @@ export default function WalletPage() {
   const pageCount = pageCountFor(items.length);
 
   return (
-    <section className="space-y-6">
+    <section className="space-y-4">
       <PageHeader title="钱包" />
 
       <Card>

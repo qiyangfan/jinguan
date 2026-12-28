@@ -6,6 +6,7 @@ import com.longzhong.jinguan.serviceidentity.ServicePrincipal;
 import com.longzhong.jinguan.serviceidentity.ServiceScopes;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -59,14 +60,14 @@ public class ServiceRegistryController {
 
   /** 只允许契约字段;任何额外字段(如 endpoint)即 400。 */
   private static String requireText(JsonNode node, String field) {
-    if (node == null || !node.isTextual() || node.asString().isBlank()) {
+    if (node == null || !node.isTextual() || StringUtils.isBlank(node.asString())) {
       throw new IllegalArgumentException(field + " 必填");
     }
     return node.asString();
   }
 
   private static String requireText(String value, String field) {
-    if (value == null || value.isBlank()) {
+    if (StringUtils.isBlank(value)) {
       throw new IllegalArgumentException(field + " 必填");
     }
     return value;

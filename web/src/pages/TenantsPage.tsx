@@ -32,6 +32,7 @@ import {
   type TenantView,
   updateTenant,
 } from "@/lib/control-api";
+import { formatDateTime } from "@/lib/datetime";
 
 const ROLES = ["OWNER", "ADMIN", "MEMBER"];
 
@@ -167,7 +168,7 @@ export default function TenantsPage() {
                         ?.map((member) => `${member.subject}(${member.role})`)
                         .join("、") || "—",
                   },
-                  { label: "更新", value: tenant.updatedAt ?? "—" },
+                  { label: "更新", value: formatDateTime(tenant.updatedAt) },
                 ]}
                 actions={
                   <>

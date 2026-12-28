@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 
 /** 流程推进与保留清理;单实例租约,单条失败不影响其他流程。 */
 @Component
+@SuppressWarnings("PMD.DoNotUseThreads") // 调度任务以线程中断作为协作停止信号
 public class SagaScheduler {
 
   private static final String ADVANCE_LEASE = "saga-advance";
@@ -47,6 +48,9 @@ public class SagaScheduler {
         Duration.ofMinutes(5),
         () -> {
           for (String id : queries.pendingIds()) {
+            if (Thread.currentThread().isInterrupted()) {
+              break;
+            }
             try {
               sagas.advance(id);
             } catch (RuntimeException e) {

@@ -46,7 +46,7 @@ public class TenantService {
     this.requiresNew.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public TenantViews.TenantView create(
       String tenantKey, String name, String reason, String actorSubject, String actorRole) {
     TenantValidation.requireReason(reason);
@@ -79,7 +79,7 @@ public class TenantService {
     return queries.get(tenant.getId());
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public TenantViews.TenantView rename(
       String id, String name, String reason, String actorSubject, String actorRole) {
     TenantValidation.requireReason(reason);
@@ -100,7 +100,7 @@ public class TenantService {
     return queries.get(id);
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public TenantViews.TenantView changeEnabled(
       String id, boolean enabled, String reason, String actorSubject, String actorRole) {
     TenantValidation.requireReason(reason);
@@ -127,7 +127,7 @@ public class TenantService {
     return queries.get(id);
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public TenantViews.TenantView addMember(
       String tenantId,
       String subject,
@@ -145,7 +145,16 @@ public class TenantService {
     if (members.existsByTenantIdAndSubject(tenantId, subject)) {
       throw new ConflictException("成员已存在: " + subject);
     }
-    members.save(TenantMemberEntity.create(tenantId, subject, normalizedRole));
+    try {
+      members.saveAndFlush(TenantMemberEntity.create(tenantId, subject, normalizedRole));
+    } catch (DataIntegrityViolationException e) {
+      Boolean winnerExists =
+          requiresNew.execute(status -> members.existsByTenantIdAndSubject(tenantId, subject));
+      if (!Boolean.TRUE.equals(winnerExists)) {
+        throw e;
+      }
+      throw new ConflictException("成员已存在: " + subject, e);
+    }
     long version = versions.bump();
     recorder.record(
         AuditActor.user(actorSubject, actorRole),
@@ -159,7 +168,7 @@ public class TenantService {
     return queries.get(tenantId);
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public TenantViews.TenantView updateMemberRole(
       String tenantId,
       String subject,
@@ -186,7 +195,7 @@ public class TenantService {
     return queries.get(tenantId);
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public TenantViews.TenantView changeMemberEnabled(
       String tenantId,
       String subject,

@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 
 /** 流程人工关闭与保留清理:未关闭 blocked 不删,审计不删。 */
 @Service
+@SuppressWarnings("PMD.DoNotUseThreads") // 调度任务以线程中断作为协作停止信号
 public class SagaLifecycleService {
 
   private final ControlSagaRepository sagas;
@@ -63,8 +64,16 @@ public class SagaLifecycleService {
     if (purge.isEmpty()) {
       return 0;
     }
+    int purged = 0;
     for (ControlSagaEntity saga : purge) {
+      if (Thread.currentThread().isInterrupted()) {
+        break;
+      }
       tx.purge(saga.getId());
+      purged++;
+    }
+    if (purged == 0) {
+      return 0;
     }
     recorder.record(
         AuditActor.system(),
@@ -73,8 +82,8 @@ public class SagaLifecycleService {
         null,
         null,
         "流程保留期清理",
-        Map.of("purged", purge.size(), "cutoff", cutoff.toString()),
+        Map.of("purged", purged, "cutoff", cutoff.toString()),
         AuditResults.SUCCESS);
-    return purge.size();
+    return purged;
   }
 }

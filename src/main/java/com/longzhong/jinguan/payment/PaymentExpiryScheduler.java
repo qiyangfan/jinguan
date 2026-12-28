@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 
 /** 分批收敛已过期订单；支付回调仍负责校验有效期，扫描延迟不影响资金正确性。 */
 @Component
+@SuppressWarnings("PMD.DoNotUseThreads") // 调度任务以线程中断作为协作停止信号
 public class PaymentExpiryScheduler {
 
   private static final Logger log = LoggerFactory.getLogger(PaymentExpiryScheduler.class);
@@ -65,11 +66,17 @@ public class PaymentExpiryScheduler {
   /** 分批推进至当前积压收敛完成或剩余批次不足。 */
   public void expireOverdueOrders(int batchLimit) {
     scanTimer.record(() -> {
+      if (Thread.currentThread().isInterrupted()) {
+        return;
+      }
       Instant now = Instant.now();
       int total = 0;
       int rounds = 0;
       int batch;
       do {
+        if (Thread.currentThread().isInterrupted()) {
+          return;
+        }
         var candidates =
             orders.findOverdue(MockOrderStatus.CREATED, now, PageRequest.of(0, batchLimit));
         batch = candidates.size();

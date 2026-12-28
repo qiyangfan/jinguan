@@ -11,6 +11,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ControlAuditQueryService {
 
+  private static final String AUDIT_COLUMNS =
+      "id, occurred_at, actor, actor_kind, actor_role, action, target_type, target_id, "
+          + "tenant_key, reason, summary_json, result, request_id";
   static final int MAX_PAGE_SIZE = 200;
   static final int EXPORT_LIMIT = 10_000;
 
@@ -40,7 +43,7 @@ public class ControlAuditQueryService {
       String result,
       String requestId) {}
 
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public List<AuditView> search(Filter filter, int page, int size) {
     int safePage = Math.max(0, page);
     int safeSize = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
@@ -49,7 +52,9 @@ public class ControlAuditQueryService {
     args.add(safeSize);
     args.add(safePage * safeSize);
     return jdbc.query(
-        "SELECT * FROM control_audit_log"
+        "SELECT "
+            + AUDIT_COLUMNS
+            + " FROM control_audit_log"
             + where
             + " ORDER BY occurred_at DESC, id DESC LIMIT ? OFFSET ?",
         (rs, rowNum) ->
@@ -70,7 +75,7 @@ public class ControlAuditQueryService {
         args.toArray());
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public String exportCsv(Filter filter) {
     List<Object> args = new ArrayList<>();
     String where = whereClause(filter, args);
@@ -80,7 +85,11 @@ public class ControlAuditQueryService {
             "occurred_at,actor,actor_kind,actor_role,action,target_type,target_id,"
                 + "tenant_key,result,request_id,reason,summary\n");
     jdbc.query(
-        "SELECT * FROM control_audit_log" + where + " ORDER BY occurred_at DESC, id DESC LIMIT ?",
+        "SELECT "
+            + AUDIT_COLUMNS
+            + " FROM control_audit_log"
+            + where
+            + " ORDER BY occurred_at DESC, id DESC LIMIT ?",
         rs -> {
           csv.append(csv(rs.getTimestamp("occurred_at").toInstant().toString()))
               .append(',')
@@ -139,6 +148,17 @@ public class ControlAuditQueryService {
     if (value == null) {
       return "";
     }
-    return '"' + value.replace("\"", "\"\"") + '"';
+    String safeValue = startsWithFormula(value) ? "'" + value : value;
+    return '"' + safeValue.replace("\"", "\"\"") + '"';
+  }
+
+  private static boolean startsWithFormula(String value) {
+    int index = 0;
+    while (index < value.length()
+        && (Character.isWhitespace(value.charAt(index))
+            || Character.isISOControl(value.charAt(index)))) {
+      index++;
+    }
+    return index < value.length() && "=+-@".indexOf(value.charAt(index)) >= 0;
   }
 }

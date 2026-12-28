@@ -1,5 +1,6 @@
 package com.longzhong.jinguan.architecture;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -7,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -32,10 +34,21 @@ class DisciplineRulesTest {
   void noPublicSettersInMainSources() throws IOException {
     List<String> violations =
         mainSources()
-            .filter(path -> PUBLIC_SETTER.matcher(stripComments(read(path))).find())
+            .filter(path -> hasUnoverriddenPublicSetter(stripComments(read(path))))
             .map(Path::toString)
             .toList();
     assertTrue(violations.isEmpty(), SETTER_VIOLATION + violations);
+  }
+
+  @Test
+  void requiredOverrideMethodsAreNotDomainSetters() {
+    assertFalse(
+        hasUnoverriddenPublicSetter(
+            "class InputStream { @Override public void setReadListener(Listener listener) {} }"),
+        "容器接口要求的重写方法不应被当作实体 setter");
+    assertTrue(
+        hasUnoverriddenPublicSetter("class Entity { public void setName(String name) {} }"),
+        "实体公开 setter 应被识别为违规");
   }
 
   @Test
@@ -73,6 +86,24 @@ class DisciplineRulesTest {
 
   private static Stream<Path> mainSources() throws IOException {
     return mainSourcesList().stream();
+  }
+
+  private static boolean hasUnoverriddenPublicSetter(String source) {
+    Matcher matcher = PUBLIC_SETTER.matcher(source);
+    while (matcher.find()) {
+      int lastMethodBoundary =
+          Math.max(
+              source.lastIndexOf('{', matcher.start()),
+              Math.max(
+                  source.lastIndexOf('}', matcher.start()),
+                  source.lastIndexOf(';', matcher.start())));
+      int override = source.lastIndexOf("@Override", matcher.start());
+      if (override <= lastMethodBoundary
+          || !source.substring(override, matcher.start()).matches("@Override\\s*")) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static String read(Path path) {

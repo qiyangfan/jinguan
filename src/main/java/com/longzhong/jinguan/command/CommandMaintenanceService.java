@@ -7,6 +7,7 @@ import com.longzhong.jinguan.audit.AuditResults;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,7 +33,7 @@ public class CommandMaintenanceService {
   }
 
   /** 领取超时:未达上限回 PENDING 重试,达到上限进死信。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public Map<String, Integer> sweepTimeouts() {
     Instant cutoff = Instant.now().minusSeconds(claimTimeoutSeconds);
     List<ControlCommandEntity> claimed =
@@ -63,20 +64,20 @@ public class CommandMaintenanceService {
   }
 
   /** 只清理终态命令;未 ack/pending 永不删除;仍被流程步骤引用的命令保留,防僵尸流程。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public int purgeFinished(Instant cutoff) {
     List<ControlCommandEntity> expired =
         commands.findByStatusInAndFinishedAtBefore(CommandStatus.TERMINAL, cutoff);
     if (expired.isEmpty()) {
       return 0;
     }
+    List<String> expiredIds = expired.stream().map(ControlCommandEntity::getId).toList();
+    Set<String> retainedIds =
+        sagaRefs.stream().findFirst().map(refs -> refs.referencedIds(expiredIds)).orElse(Set.of());
     List<ControlCommandEntity> deletable = new java.util.ArrayList<>(expired.size());
     int retainedForSaga = 0;
     for (ControlCommandEntity command : expired) {
-      if (sagaRefs.stream()
-          .findFirst()
-          .map(refs -> refs.isReferenced(command.getId()))
-          .orElse(false)) {
+      if (retainedIds.contains(command.getId())) {
         retainedForSaga++;
       } else {
         deletable.add(command);

@@ -19,7 +19,7 @@ public class TenantQueryService {
     this.members = members;
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public List<TenantViews.TenantView> list() {
     return tenants.findAll().stream()
         .sorted(Comparator.comparing(TenantEntity::getTenantKey))
@@ -27,13 +27,13 @@ public class TenantQueryService {
         .toList();
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public TenantViews.TenantView get(String id) {
     return viewOf(requireTenantEntity(id));
   }
 
   /** 其他控制域绑定租户时调用:不存在 404,已停用 409。 */
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public TenantViews.TenantView requireActive(String id) {
     TenantEntity tenant = requireTenantEntity(id);
     if (!tenant.isActive()) {
@@ -42,7 +42,7 @@ public class TenantQueryService {
     return viewOf(tenant);
   }
 
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, rollbackFor = Exception.class)
   public TenantViews.TenantDirectorySnapshot snapshot() {
     List<TenantViews.TenantView> views = list();
     return new TenantViews.TenantDirectorySnapshot(views.size(), views);

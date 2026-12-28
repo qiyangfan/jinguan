@@ -6,6 +6,7 @@ import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.List;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 /** local 模式:pre-shared token 仅 loopback;service_id 必须已在目录登记。 */
@@ -30,6 +31,9 @@ class LocalServiceAuthenticator {
       throw rejector.reject(serviceId, requiredScope, request, "服务 pre-shared 凭据无效", true);
     }
     requireServiceId(serviceId, requiredScope, request);
+    if (ServiceAuthConfig.isServiceDisabled(properties, serviceId)) {
+      throw rejector.reject(serviceId, requiredScope, request, "服务身份已吊销", true);
+    }
     List<String> scopes = ServiceAuthConfig.scopesForService(properties, serviceId);
     if (scopes.isEmpty()) {
       throw rejector.reject(serviceId, requiredScope, request, "服务不在身份目录", true);
@@ -40,7 +44,7 @@ class LocalServiceAuthenticator {
 
   private void requireServiceId(
       String serviceId, String requiredScope, HttpServletRequest request) {
-    if (serviceId == null || serviceId.isBlank()) {
+    if (StringUtils.isBlank(serviceId)) {
       throw rejector.reject(
           null, requiredScope, request, "缺少 " + ServiceAuthService.SERVICE_HEADER, true);
     }
@@ -53,10 +57,8 @@ class LocalServiceAuthenticator {
   }
 
   private static boolean matches(String expected, byte[] actual) {
-    if (expected == null || expected.isBlank()) {
-      return false;
-    }
-    return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), actual);
+    return !StringUtils.isBlank(expected)
+        && MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), actual);
   }
 
   private static boolean isLoopback(String remoteAddr) {

@@ -3,6 +3,7 @@ package com.longzhong.jinguan.serviceidentity;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Optional;
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
@@ -87,7 +88,7 @@ class ManagedServiceAuthenticator {
     }
     String issuer = properties.managed().issuer();
     String jwkSetUri = properties.managed().jwkSetUri();
-    if (issuer == null || issuer.isBlank() || jwkSetUri == null || jwkSetUri.isBlank()) {
+    if (StringUtils.isBlank(issuer) || StringUtils.isBlank(jwkSetUri)) {
       throw new IllegalStateException(
           "managed 模式必须配置 jinguan.service-auth.managed.issuer 与 jwk-set-uri");
     }

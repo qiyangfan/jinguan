@@ -1,6 +1,7 @@
 package com.longzhong.jinguan.saga;
 
 import java.util.List;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
@@ -57,7 +58,7 @@ public class SagaQueryService {
   public List<SagaViews.SagaView> list(String status, int limit) {
     int safeLimit = Math.min(Math.max(limit, 1), 200);
     return sagas.findAllByOrderByCreatedAtDesc(Limit.of(300)).stream()
-        .filter(s -> status == null || status.isBlank() || status.equalsIgnoreCase(s.getStatus()))
+        .filter(s -> StringUtils.isBlank(status) || status.equalsIgnoreCase(s.getStatus()))
         .limit(safeLimit)
         .map(s -> view(s.getId()))
         .toList();
@@ -74,7 +75,7 @@ public class SagaQueryService {
   }
 
   private JsonNode parse(String json) {
-    if (json == null || json.isBlank()) {
+    if (StringUtils.isBlank(json)) {
       return null;
     }
     try {

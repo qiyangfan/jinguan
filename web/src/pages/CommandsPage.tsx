@@ -22,6 +22,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useMutationFeedback } from "@/hooks/use-mutation-feedback";
 import { fetchCommands, fetchServices, submitCommand } from "@/lib/control-api";
+import { formatDateTime } from "@/lib/datetime";
 
 const ACTIONS = [
   "reindex",
@@ -135,7 +136,7 @@ export default function CommandsPage() {
                 { label: "原因", value: command.reason ?? "—" },
                 { label: "领取者", value: command.claimedBy ?? "—" },
                 { label: "错误", value: command.error ?? "—" },
-                { label: "提交", value: command.createdAt ?? "—" },
+                { label: "提交", value: formatDateTime(command.createdAt) },
               ]}
               actions={
                 <span className="text-xs text-muted-foreground">

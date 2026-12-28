@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -44,7 +45,7 @@ public final class SigningKeys {
 
   /** 从挂载目录加载;目录未配置则生成进程内临时密钥。 */
   public static SigningKeys load(String keysDir) {
-    if (keysDir == null || keysDir.isBlank()) {
+    if (StringUtils.isBlank(keysDir)) {
       log.warn("未配置 jinguan.security.jwt-keys-dir,使用进程内临时签名密钥:重启即换钥、全部 token 失效,生产环境必须挂载密钥目录");
       return new SigningKeys(generate(), List.of());
     }

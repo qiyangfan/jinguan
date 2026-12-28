@@ -64,7 +64,7 @@ public class EntitlementService {
     this.requiresNew.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public EntitlementViews.PlanView create(
       String planKey,
       String name,
@@ -115,7 +115,7 @@ public class EntitlementService {
     return queries.viewOf(plan);
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public EntitlementViews.PlanView update(
       String id,
       String name,
@@ -152,7 +152,7 @@ public class EntitlementService {
   }
 
   /** 删除套餐:被租户绑定时 409;否则停用(保留历史)。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public EntitlementViews.PlanView delete(
       String id, String reason, String actorSubject, String actorRole) {
     EntitlementValidator.requireReason(reason);
@@ -179,7 +179,7 @@ public class EntitlementService {
   }
 
   /** 绑定/换绑套餐:租户须存在且启用,套餐须启用。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public EntitlementViews.BindingView bind(
       String tenantId, String planKey, String reason, String actorSubject, String actorRole) {
     EntitlementValidator.requireReason(reason);
@@ -199,7 +199,16 @@ public class EntitlementService {
               return existing;
             })
             .orElseGet(() -> TenantPlanBindingEntity.bind(tenantId, plan.getId()));
-    bindings.save(binding);
+    try {
+      bindings.saveAndFlush(binding);
+    } catch (DataIntegrityViolationException e) {
+      Boolean winnerExists =
+          requiresNew.execute(status -> bindings.findByTenantId(tenantId).isPresent());
+      if (!Boolean.TRUE.equals(winnerExists)) {
+        throw e;
+      }
+      throw new ConflictException("租户套餐绑定已由并发请求创建: " + tenant.tenantKey(), e);
+    }
     long version = versions.bump();
     recorder.record(
         AuditActor.user(actorSubject, actorRole),
@@ -214,7 +223,7 @@ public class EntitlementService {
   }
 
   /** 解绑:无生效绑定 404。 */
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public EntitlementViews.BindingView unbind(
       String tenantId, String reason, String actorSubject, String actorRole) {
     EntitlementValidator.requireReason(reason);
