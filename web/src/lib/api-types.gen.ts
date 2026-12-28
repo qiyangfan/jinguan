@@ -1291,6 +1291,18 @@ export interface components {
             amountCredits?: number;
             currency: string;
         };
+        CreatedOrderView: {
+            orderId?: string;
+            provider?: string;
+            /** Format: int64 */
+            amountCredits?: number;
+            payUrl?: string;
+        };
+        CallbackResultView: {
+            orderId?: string;
+            status?: string;
+            replayed?: boolean;
+        };
         IngestResult: {
             /** Format: int32 */
             received?: number;
@@ -1509,7 +1521,7 @@ export interface components {
             /** Format: date-time */
             lastAttemptAt?: string;
         };
-        LedgerEntryEntity: {
+        LedgerEntryView: {
             /** Format: int64 */
             id?: number;
             subject?: string;
@@ -1522,7 +1534,7 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
         };
-        MockOrderEntity: {
+        MockOrderView: {
             orderId?: string;
             subject?: string;
             /** Format: int64 */
@@ -1535,7 +1547,13 @@ export interface components {
             paidAt?: string;
             /** Format: date-time */
             expiresAt?: string;
-            paid?: boolean;
+        };
+        OrderQueryView: {
+            orderId?: string;
+            providerStatus?: string;
+            status?: string;
+            /** Format: int64 */
+            amountCredits?: number;
         };
         AggregateView: {
             source?: string;
@@ -1891,7 +1909,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["MockOrderEntity"][];
+                    "*/*": components["schemas"]["MockOrderView"][];
                 };
             };
         };
@@ -1915,9 +1933,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": {
-                        [key: string]: unknown;
-                    };
+                    "*/*": components["schemas"]["CreatedOrderView"];
                 };
             };
         };
@@ -1939,9 +1955,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": {
-                        [key: string]: unknown;
-                    };
+                    "*/*": components["schemas"]["CallbackResultView"];
                 };
             };
         };
@@ -3054,7 +3068,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["LedgerEntryEntity"][];
+                    "*/*": components["schemas"]["LedgerEntryView"][];
                 };
             };
         };
@@ -3098,9 +3112,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": {
-                        [key: string]: unknown;
-                    };
+                    "*/*": components["schemas"]["OrderQueryView"];
                 };
             };
         };

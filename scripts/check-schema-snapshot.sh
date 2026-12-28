@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-export JAVA_HOME="${JAVA_HOME:-$(mise where java 2>/dev/null || echo $HOME/.local/share/mise/installs/java/temurin-25.0.4+101.0.LTS)}"
+export JAVA_HOME="${JAVA_HOME:-$(mise where java 2>/dev/null || echo "$HOME/.local/share/mise/installs/java/temurin-25.0.4+101.0.LTS")}"
 export PATH="$JAVA_HOME/bin:$PATH"
 DOC="docs/schema-snapshot.md"
 DOCKER_RUNNING=$(docker info >/dev/null 2>&1 && echo 1 || echo 0)
